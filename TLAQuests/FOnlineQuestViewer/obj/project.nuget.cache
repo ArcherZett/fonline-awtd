@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "3aP5xyklE/A=",
+  "success": true,
+  "projectFilePath": "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Archer\\.nuget\\packages\\microsoft.net.illink.tasks\\8.0.34\\microsoft.net.illink.tasks.8.0.34.nupkg.sha512"
+  ],
+  "logs": []
+}

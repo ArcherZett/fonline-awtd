@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "eDegoS+rnso=",
+  "success": true,
+  "projectFilePath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Archer\\.nuget\\packages\\microsoft.net.illink.tasks\\8.0.34\\microsoft.net.illink.tasks.8.0.34.nupkg.sha512"
+  ],
+  "logs": []
+}

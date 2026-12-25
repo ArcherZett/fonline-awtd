@@ -1,0 +1,12 @@
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\bin\Release\net8.0-windows\win-x64\FOnlineQuestViewer.exe
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\bin\Release\net8.0-windows\win-x64\FOnlineQuestViewer.deps.json
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\bin\Release\net8.0-windows\win-x64\FOnlineQuestViewer.runtimeconfig.json
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\bin\Release\net8.0-windows\win-x64\FOnlineQuestViewer.dll
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.GeneratedMSBuildEditorConfig.editorconfig
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.AssemblyInfoInputs.cache
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.AssemblyInfo.cs
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.csproj.CoreCompileInputs.cache
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.dll
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\refint\FOnlineQuestViewer.dll
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\FOnlineQuestViewer.genruntimeconfig.cache
+F:\Workspace\FOL\TLAQuests\FOnlineQuestViewer\obj\Release\net8.0-windows\win-x64\ref\FOnlineQuestViewer.dll
