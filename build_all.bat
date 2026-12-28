@@ -88,7 +88,7 @@ if exist "%TLA_PROJ%" (
 
 echo.
 echo ============================================================
-echo   BUILD SUCCEEDED (FOCalcNext 2.5 + FOLauncher + SDK Quests)
+echo   BUILD SUCCEEDED (FOCalcNext 2.6 + FOLauncher + SDK Quests)
 echo ============================================================
 dir "%DIST_CALC%\FOCalcNext.exe" "%DIST_DIR%\FOLauncher.exe" | findstr /i ".exe"
 if exist "%DIST_DIR%\LS\FOnlineTLAQuestViewer.exe" dir "%DIST_DIR%\LS\FOnlineTLAQuestViewer.exe" | findstr /i ".exe"

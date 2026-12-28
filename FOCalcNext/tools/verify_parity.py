@@ -269,16 +269,28 @@ def verify_perk_parity(orig: dict[int, dict], gen: dict[int, dict]) -> None:
         "add_params",
         "add_skills",
     ]
-    # Intentional AWTD corrections confirmed by user:
+    # Intentional AWTD corrections confirmed by user (including v2.6 updates):
+    # - Perk 0 (Пробой брони): renamed and grenade resist description updated
     # - Perk 11 (Ночное зрение): enabled (MaxRanks = 1, IsNotWorking = false)
+    # - Perk 13 (Оптимизация): renamed and AP reload/inventory description updated
+    # - Perk 74 (Снайпер): critroll note moved to non-modeled effects
     # - Perk 78 (Крутизна): +4% DamageResistance (normal) & RadiationResistance + non-modeled -5 critroll (no Poison/AntiCrit)
+    # - Perk 79 (Целитель): appended "(растягивается на все тики)"
+    # - Perk 85 (Перегруппировка): clarified 25% AP restore description + WarningNote
     expected_overrides: dict[tuple[int, str], object] = {
+        (0, "name"): "Пробой брони",
+        (0, "desc"): "Отнимает 30% от резиста к типу урона гранат",
         (11, "desc"): "Вы лучше видите в темноте.",
         (11, "max_ranks"): 1,
+        (13, "name"): "Оптимизация",
+        (13, "desc"): "Использование предметов из инвентаря и перезарядка требует на 1/3 меньше ОД",
         (32, "desc"): "+70 очков к Красноречию и Торговле",
         (50, "desc"): "+135 очков к Красноречию",
+        (74, "desc"): "С данным бонусом, при стрельбе по частям тела, выстрел имеет намного больше шансов оказаться критическим для вашего противника.",
         (78, "desc"): "+4% Сопротивляемость повреждениям (норма) и радиации, -5 критролла по персонажу",
         (78, "add_params"): [0, 0, 0, 0, 0, 4, 0, 4, 0, 0, 0, 0, 0, 0, 0],
+        (79, "desc"): "+30-40 очков жизней при использовании Санитара (растягивается на все тики)",
+        (85, "desc"): "25% шанса восстановить все ОД при каждом удачном уклонении.",
     }
     mismatches = 0
     for pid in range(86):
@@ -290,7 +302,7 @@ def verify_perk_parity(orig: dict[int, dict], gen: dict[int, dict]) -> None:
                 fail(f"Perk {pid} field '{f}' mismatch:\n  expected={expected_val!r}\n  gen     ={g[f]!r}")
                 mismatches += 1
     if mismatches == 0:
-        ok("Parity verified for all 86 perks (84 verbatim + intentional AWTD overrides for Perk 11 Night Vision & Perk 78 Toughness)")
+        ok("Parity verified for all 86 perks (incl. intentional AWTD/v2.6 overrides for Perks 0, 11, 13, 32, 50, 74, 78, 79, 85)")
 
     if gen[42]["excl"] == [61] and gen[61]["excl"] == [42]:
         ok("Mutual exclusion 42 <-> 61 verified")
@@ -726,12 +738,12 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
         fail("MainForm.cs still contains old 'Читать выбранные скиллы' label")
     if "_lblStatus" in mainform_text:
         fail("MainForm.cs still contains removed _lblStatus top-bar label")
-    if "_session.Player.Level == GameConstants.MinLevel ? 2 : 3" not in mainform_text:
-        fail("MainForm.cs missing first x3 level jump exception (1 -> 3)")
-    ok("13-row scrollbar-free perk table, 2x2 Books grid ('Читать выделенные'), first x3 jump (1->3), and BookSelectForm verified in MainForm.cs")
+    if "TraitId.Skilled" not in mainform_text or "int interval =" not in mainform_text:
+        fail("MainForm.cs missing dynamic x3/x4 Skilled level jump")
+    ok("13-row scrollbar-free perk table, 2x2 Books grid ('Читать выделенные'), dynamic x3/x4 Skilled jump, and BookSelectForm verified in MainForm.cs")
 
     # Verify Russian quest names and NCR / SF Captain mutual exclusions in GameCatalog.cs
-    for qname in ("+1 ВС Квест НКР", "+1 ВН Квест НКР", "+1 ОД", "+50 ХП", "+7 к Санитару и Доктору", "+10% ТО и 8% ББ", "+10% ЭО (Капитан СФ)", "+10% ЛО и 10% ремонт", "+5 ХП", "+3 ХП", "+10% ремонта", "+15% ремонта", "Книга советов Fallout"):
+    for qname in ("+1 ВС Квест НКР", "+1 ВН Квест НКР", "+1 ОД", "+50 ХП", "+7 к Санитару и Доктору", "+10% ТО и 8% ББ", "+10% ЭО (Капитан СФ)", "+10% ЛО и 10% ремонт", "+5 ХП (нуболока)", "+5 ХП (Яма)", "+10% ремонта", "+15% ремонта", "Книга советов Fallout"):
         if qname not in catalog_text:
             fail(f"GameCatalog.cs missing Russian quest name: {qname}")
     for qtext in ("BypassAllRequirementsAtLevel: 2", "Может быть взят ТОЛЬКО на 2м уровне (это стоит 1 лям денег!), иначе будут активны обычные требования.", "бутылка пива", "Только при ПЕРВОМ диалоге"):
@@ -854,7 +866,7 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
         for tok in ("ImplantCost = 125_000", "QuestPurchaseCost = 1_000_000", "EnduranceLevel2Cost = 1_000_000", "NcrQuestOperationCost", "RepeatableSkillStepCost = 500_000", "100 жетонов Анклава", "ImplantLines", "ImplantsTotalCost", "OtherLines"):
             if tok not in cost_txt:
                 fail(f"BuildCostCalculator.cs missing {tok}")
-    for tok in ("_progCreationStatBoxes", "StatBoostedFore", "Авто-окно перков", "Выбрать перк", "Стоимость", "Общая стоимость", "_costListPanel", "_costImplantsExpanded", "FormatImplantCount", "RefreshProgStatStyles();", "!_settings.DisableParamColors", "result.ActionLogs", "Цветовое выделение навыков", "EnableSkillColors", "GetSkillCapColor", "_btnCritTest", "new CritTestForm("):
+    for tok in ("_progCreationStatBoxes", "StatBoostedFore", "Авто-окно перков", "Выбрать перк", "Трейты и стоимость", "_lblCostSummaryValue", "_lblCostTitle.Cursor = Cursors.Hand;", "CostLinkFore", "GetCostValueColor", "CostSpecialNoteFore", "new CostDetailsForm(", "RefreshProgStatStyles();", "!_settings.DisableParamColors", "result.ActionLogs", "Цветовое выделение навыков", "EnableSkillColors", "GetSkillCapColor", "_btnCritTest", "new CritTestForm("):
         if tok not in mainform_text:
             fail(f"MainForm.cs missing {tok}")
     serializer_txt = (NEXT_DIR / "src" / "FOCalcNext.Core" / "Persistence" / "BuildSerializer.cs").read_text(encoding="utf-8")
@@ -867,7 +879,7 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
     if "EnableSkillColors" not in settings_txt:
         fail("ThemeSettings.cs missing EnableSkillColors")
     skill_math_txt = (NEXT_DIR / "src" / "FOCalcNext.Core" / "Engine" / "SkillMath.cs").read_text(encoding="utf-8")
-    for tok in ("GetHardCap", "GetSoftCapRange", "SkillId.Gambling => 200", "SkillId.Barter => 125", "SkillId.Outdoorsman => 115", "SkillId.Science => (200, 210)", "SkillId.Speech => (110, 111)", "SkillId.Doctor => (230, 300)", "SkillId.Repair => (150, 180)"):
+    for tok in ("GetHardCap", "GetSoftCapRange", "SkillId.Gambling => 200", "SkillId.Barter => 125", "SkillId.Outdoorsman => 115", "SkillId.Science => (200, 210)", "SkillId.Speech => (102, 111)", "SkillId.Doctor => (230, 300)", "SkillId.Repair => (150, 202)"):
         if tok not in skill_math_txt:
             fail(f"SkillMath.cs missing {tok}")
     if "StepHolodisk" not in ops_text:
@@ -903,7 +915,7 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
                 fail(f"FOLauncher/strings.xml still contains removed subjective phrase: {bad_phrase}")
         if "дают игнор Новым дозам яда" not in sxml:
             fail("FOLauncher/strings.xml accidentally lost power-armor poison note")
-    for meta_tok in ("abomb_green.ico", "<InformationalVersion>2.5</InformationalVersion>", "2.5.0.0", "Exterra Project", "Арчер", "Калькулятор билдов для AWTD"):
+    for meta_tok in ("abomb_green.ico", "<InformationalVersion>2.6</InformationalVersion>", "2.6.0.0", "Exterra Project", "Арчер", "Калькулятор билдов для AWTD"):
         if meta_tok not in csproj_text:
             fail(f"FOCalcNext.App.csproj missing {meta_tok}")
     app_icon_path = NEXT_DIR / "src" / "FOCalcNext.App" / "Theming" / "AppIcon.cs"
@@ -1003,12 +1015,10 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
         "Инструменты/Сварка/Швейный набор/Суперремнабор должны быть сданы",
         "Зажигалка/Лопата/Топор должны быть сданы",
         "Для радиоквеста «{rq.Name}» нужно сдавать предметы: {rq.RequiredItems}.",
-        "_lblCostSpecialNotes.Location = new Point(420, 644);",
-        "_lblCostSpecialNotes.TextAlign = ContentAlignment.MiddleRight;",
     ):
         if tok not in mainform_text:
             fail(f"MainForm.cs missing v2.2.1 token: {tok}")
-    ok("All v2.2.1 rules verified: Doctor (230,300), traps in combat, +35 combat/med, (норма), repeatable +6 Repair/Lockpick/Outdoorsman, strings.xml items in non-modeled effects, Tab 1 Apply close, ActionPoints chaining, right-aligned special cost note, schema v6/v10 + code v5")
+    ok("All v2.2.1 rules verified: Doctor (230,300), traps in combat, +35 combat/med, (норма), repeatable +6 Repair/Lockpick/Outdoorsman, strings.xml items in non-modeled effects, Tab 1 Apply close, ActionPoints chaining, schema v6/v10 + code v5")
 
     # Verify v2.2.2 patch rules (MaxLockpick updated to 149 in v2.3)
     for qtok in ('"+100 Взлома"', '"Купить в Нью-Рено у Ти-Рея."', "MaxLockpick: 149", '"500 000 денег"'):
@@ -1122,7 +1132,7 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
         fail("ThemeSettings.cs missing DisableBarcode")
     if "SaveRawImageFile" not in serializer_txt:
         fail("BuildSerializer.cs missing SaveRawImageFile")
-    for mtok in ("ClientSize = new Size(876, 762);", "_barcodeStrip", "_miDisableBarcode", '"Отключить бар-код"', "RefreshBarcodeStrip()", "BuildBarcodeCodec.Encode(_session)", "BuildFileNameHelper.BuildDescriptiveFileName", "SaveRawImageFile", "TryLoadBuildFromImageBarcode", "*.jpg;*.jpeg;*.gif;*.bmp", '".webp"', "UpdateWindowTitle()", "CloseDrugsPanel()", "SystemFonts.CaptionFont", "Сборка {GameConstants.BuildDate}", "_btnHelp", 'new HelpForm(_theme)', '"Справка"', "rightShiftPx", "_btnOptions.Location = new Point(106 + leftOffset, 6);", "_btnPerksRef.Location = new Point(180 + leftOffset, 6);", "_btnHelp.Location = new Point(252 + leftOffset, 6);"):
+    for mtok in ("ClientSize = new Size(876, 762);", "_barcodeStrip", "_miDisableBarcode", '"Отключить бар-код"', "RefreshBarcodeStrip()", "BuildBarcodeCodec.Encode(_session)", "BuildFileNameHelper.BuildDescriptiveFileName", "SaveRawImageFile", "TryLoadBuildFromImageBarcode", "*.jpg;*.jpeg;*.gif;*.bmp", '".webp"', "UpdateWindowTitle()", "CloseDrugsPanel()", "SystemFonts.CaptionFont", "Сборка {GameConstants.BuildDate}", "_btnHelp", 'new HelpForm(_theme,', '"Справка"', "rightShiftPx", "_btnOptions.Location = new Point(106 + leftOffset, 6);", "_btnPerksRef.Location = new Point(180 + leftOffset, 6);", "_btnHelp.Location = new Point(252 + leftOffset, 6);"):
         if mtok not in mainform_text:
             fail(f"MainForm.cs missing v2.5 token: {mtok}")
     help_form_path = NEXT_DIR / "src" / "FOCalcNext.App" / "Forms" / "HelpForm.cs"
@@ -1130,19 +1140,51 @@ def verify_csharp_syntax_and_rules(gen: dict[int, dict]) -> None:
         fail("Missing HelpForm.cs")
     else:
         hf_txt = help_form_path.read_text(encoding="utf-8")
-        for htok in ("TreeView", "RichTextBox", "FormBorderStyle.FixedSingle", "PopulateTree", "MatchesFilter", "Справка", "Назначение и порядок работы", "Наркота / Скрыть", "Вкладка «Мутации»", "2D бар-код билда"):
+        for htok in ("TreeView", "RichTextBox", "FormBorderStyle.Sizable", "MaximizeBox = true", "SplitContainer", "SplitterDistance = 390", "_btnToggleTheme", '"Светлая тема"', '"Тёмная тема"', "PopulateTree", "MatchesFilter", "Справка", "Назначение и порядок работы", "Наркота / Скрыть", "Вкладка «Мутации»", "2D бар-код билда"):
             if htok not in hf_txt:
                 fail(f"HelpForm.cs missing {htok}")
-        if "FormBorderStyle.FixedDialog" in hf_txt:
-            fail("HelpForm.cs must use FixedSingle (not FixedDialog)")
+        if "FormBorderStyle.FixedDialog" in hf_txt or "FormBorderStyle.FixedSingle" in hf_txt:
+            fail("HelpForm.cs must use Sizable (not FixedDialog/FixedSingle)")
     if "case TreeView treeView:" not in theme_text:
         fail("AppTheme.cs missing TreeView theming support")
-    for etok in ('ApplicationVersion = "2.5";', 'BuildDate = "25.12.2026";'):
+    for etok in ('ApplicationVersion = "2.6";', 'BuildDate = "27.12.2026";'):
         if etok not in enums_text:
             fail(f"GameEnums.cs missing {etok}")
     if "Drugs.Clear();\n        Drugs.Active = false;\n        Player = loadedPlayer.DeepClone();" not in session_txt:
         fail("BuildSession.cs ReplaceValidatedState missing Drugs reset")
-    ok("All v2.5 rules verified: 860x16 2D barcode (3x3 px, RS(134,118), CRC-16, JPEG/crop tolerant, auto-drop log), 'Отключить бар-код', metadata-free save when enabled, multi-format load, descriptive auto-filename, centered v2.5 + right-aligned build date title with extra margin, relocated Options + Perks + HelpForm, CloseDrugsPanel/reset fixes")
+    ok("All v2.5 rules verified: 860x16 2D barcode (3x3 px, RS(134,118), CRC-16, JPEG/crop tolerant, auto-drop log), 'Отключить бар-код', metadata-free save when enabled, multi-format load, descriptive auto-filename, centered version + right-aligned build date title with extra margin, relocated Options + Perks + HelpForm, CloseDrugsPanel/reset fixes")
+
+    # Verify v2.6 patch rules
+    cost_details_path = NEXT_DIR / "src" / "FOCalcNext.App" / "Forms" / "CostDetailsForm.cs"
+    if not cost_details_path.is_file():
+        fail("Missing CostDetailsForm.cs")
+    else:
+        cd_txt = cost_details_path.read_text(encoding="utf-8")
+        for ctok in ("ClientSize = new Size(396, 480);", "FormBorderStyle.FixedSingle", "Импланты", "Покупные бонусы", "Лут"):
+            if ctok not in cd_txt:
+                fail(f"CostDetailsForm.cs missing {ctok}")
+    for qtok in ('"+5 ХП (нуболока)"', "LevelRangeDisplayOnly: true", '"+5 ХП (Яма)"', '"красноречие больше либо равно 101"'):
+        if qtok not in catalog_text:
+            fail(f"GameCatalog.cs missing v2.6 quest token: {qtok}")
+    if "_btnHolodiskX10" not in quest_dlg or '"х10"' not in quest_dlg:
+        fail("QuestSelectForm.cs missing v2.6 holodisk x10 button")
+    if "HelpSectionTopicPlaceholder" in hf_txt:
+        fail("HelpForm.cs still contains removed HelpSectionTopicPlaceholder")
+    if "Учитываются не все квесты, дающие бонусы к навыкам." not in hf_txt:
+        fail("HelpForm.cs missing unaccounted quests disclaimer")
+    for pntok in ('new HelpGroup("Патчноуты"', '"Версия 1.9"', '"Версия 2.0"', '"Версия 2.1"', '"Версия 2.2"', '"Версия 2.2.1"', '"Версия 2.2.2"', '"Версия 2.3"', '"Версия 2.4"', '"Версия 2.5"', '"Версия 2.6"'):
+        if pntok not in hf_txt:
+            fail(f"HelpForm.cs missing Patchnotes entry: {pntok}")
+    for ctok in ("CostLinkFore", "CostSpecialNoteFore", "GetCostValueColor", "2_500_000", "12_000_000"):
+        if ctok not in theme_text:
+            fail(f"AppTheme.cs missing cost color token: {ctok}")
+    for mtok in ("_lblBookBonusBar", "_lblMicroLog", "AppendColoredLogLine", '"х4"'):
+        if mtok not in mainform_text:
+            fail(f"MainForm.cs missing v2.6 token: {mtok}")
+    for rtok in ("_tabCost", "BuildCostTab", "RefreshCostView", "_costListPanel", "_costImplantsExpanded", "FormatImplantCount", "_btnCostDetails"):
+        if rtok in mainform_text:
+            fail(f"MainForm.cs still contains removed v2.6 Cost token: {rtok}")
+    ok("All v2.6 rules verified: CostDetailsForm popup, clickable bluish Стоимость: label, cost gradient (2.5M..12M), lighter Enclave note in dark mode, updated quests & perks, softcap colors, SP conservation, compact colored log + micro-log bar, Skilled x3/x4 jump, holodisk x10, default options, HelpForm full Patchnotes (1.9..2.6) & unaccounted quests note")
 
 
 def main() -> int:

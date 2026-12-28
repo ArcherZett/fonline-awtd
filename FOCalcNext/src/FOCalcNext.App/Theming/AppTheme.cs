@@ -38,6 +38,8 @@ public sealed class AppTheme
     public Color UntaggedSkillFore { get; init; } // normal readable color for untagged skills
     public Color StatBoostedFore { get; init; }   // deep blue-green (light) / bright teal (dark)
     public Color DrugModifiedFore { get; init; }  // bright lilac (overrides all other colors, cannot be disabled)
+    public Color CostLinkFore { get; init; }      // clickable "Стоимость:" link color
+    public Color CostSpecialNoteFore { get; init; } // slightly lighter note color in dark mode ("100 жетонов Анклава")
 
     public static readonly AppTheme Light = new()
     {
@@ -74,7 +76,9 @@ public sealed class AppTheme
         TaggedSkillFore = Color.Black,                    // bold black
         UntaggedSkillFore = Color.FromArgb(52, 56, 64),
         StatBoostedFore = Color.FromArgb(15, 118, 110),   // deep blue-green teal
-        DrugModifiedFore = Color.FromArgb(162, 28, 175)   // bright lilac (readable on light)
+        DrugModifiedFore = Color.FromArgb(162, 28, 175),  // bright lilac (readable on light)
+        CostLinkFore = Color.FromArgb(29, 78, 216),       // rich blue link on light
+        CostSpecialNoteFore = Color.FromArgb(180, 83, 9)  // warning amber on light
     };
 
     /// <summary>
@@ -115,7 +119,9 @@ public sealed class AppTheme
         TaggedSkillFore = Color.White,                    // bold brighter white
         UntaggedSkillFore = Color.FromArgb(198, 204, 214),
         StatBoostedFore = Color.FromArgb(45, 212, 191),   // bright teal
-        DrugModifiedFore = Color.FromArgb(232, 121, 249)  // bright lilac (vibrant on dark)
+        DrugModifiedFore = Color.FromArgb(232, 121, 249), // bright lilac (vibrant on dark)
+        CostLinkFore = Color.FromArgb(125, 200, 255),     // soft sky-blue link on dark
+        CostSpecialNoteFore = Color.FromArgb(253, 224, 110) // slightly lighter warm yellow on dark
     };
 
     public (Color ForeColor, bool IsBold) GetParamModifierStyle(int colorStage) => colorStage switch
@@ -138,11 +144,28 @@ public sealed class AppTheme
         return Color.FromArgb(from.A, Math.Clamp(r, 0, 255), Math.Clamp(g, 0, 255), Math.Clamp(b, 0, 255));
     }
 
+    public Color GetCostValueColor(long totalCost)
+    {
+        const long startCost = 2_500_000;
+        const long maxCost = 12_000_000;
+        if (totalCost <= startCost)
+            return ForePrimary;
+
+        double t = Math.Clamp((totalCost - startCost) / (double)(maxCost - startCost), 0.0, 1.0);
+        Color target = Mode == ThemeMode.DarkGray
+            ? Color.FromArgb(96, 196, 255)  // bright light-blue on dark theme
+            : Color.FromArgb(29, 78, 216);  // crisp blue on light theme
+        return BlendColor(ForePrimary, target, t);
+    }
+
     public Color GetSkillCapColor(SkillId skillId, int value, Color normalColor, bool isRobot = false)
     {
         Color darkOrange = Mode == ThemeMode.DarkGray
             ? Color.FromArgb(234, 118, 28)
             : Color.FromArgb(194, 65, 12);
+        Color warmYellow = Mode == ThemeMode.DarkGray
+            ? Color.FromArgb(245, 190, 42)
+            : Color.FromArgb(198, 128, 12);
 
         if (isRobot)
         {
@@ -162,13 +185,46 @@ public sealed class AppTheme
         if (hardCap.HasValue && value >= hardCap.Value)
             return BlendColor(normalColor, darkOrange, 0.62);
 
+        // Repair: mild intensification from 150 to 200 (~50% blend at 190-200), immediately full red above 201.
+        if (skillId == SkillId.Repair)
+        {
+            if (value > 201)
+                return ParamNegBrightRed;
+            if (value >= 150)
+            {
+                double t = value >= 200
+                    ? 0.52
+                    : (0.08 + 0.42 * Math.Clamp((value - 150) / 50.0, 0.0, 1.0));
+                return BlendColor(normalColor, ParamNegBrightRed, t);
+            }
+            return normalColor;
+        }
+
+        // Speech: slightly yellow from 102 to 110, sharply full red at 111 and above.
+        if (skillId == SkillId.Speech)
+        {
+            if (value >= 111)
+                return ParamNegBrightRed;
+            if (value >= 102)
+            {
+                double t = 0.30 + 0.40 * Math.Clamp((value - 102) / 8.0, 0.0, 1.0);
+                return BlendColor(normalColor, warmYellow, t);
+            }
+            return normalColor;
+        }
+
         var softCap = FOCalcNext.Core.Engine.SkillMath.GetSoftCapRange(skillId);
         if (softCap.HasValue && value >= softCap.Value.Optimum)
         {
             double span = Math.Max(1, softCap.Value.FullRed - softCap.Value.Optimum);
             double ratio = Math.Clamp((value - softCap.Value.Optimum) / span, 0.0, 1.0);
-            double blend = 0.25 + 0.75 * ratio;
-            return BlendColor(normalColor, ParamNegBrightRed, blend);
+            if (ratio < 0.75)
+            {
+                double yellowT = 0.35 + 0.55 * (ratio / 0.75);
+                return BlendColor(normalColor, warmYellow, yellowT);
+            }
+            double redT = Math.Clamp((ratio - 0.75) / 0.25, 0.0, 1.0);
+            return BlendColor(warmYellow, ParamNegBrightRed, redT);
         }
 
         return normalColor;
@@ -305,8 +361,14 @@ public sealed class AppTheme
                         label.ForeColor = ForePrimary;
                     break;
 
+                case SplitContainer split:
+                    split.BackColor = WindowBack;
+                    split.Panel1.BackColor = WindowBack;
+                    split.Panel2.BackColor = WindowBack;
+                    break;
+
                 case Panel panel:
-                    panel.BackColor = PanelBack;
+                    panel.BackColor = Equals(panel.Tag, "transparent") ? WindowBack : PanelBack;
                     panel.ForeColor = ForePrimary;
                     break;
 

@@ -27,6 +27,17 @@ public sealed class BuildSession
     {
         if (string.IsNullOrWhiteSpace(message))
             return;
+
+        // Avoid recording identical repeated consecutive entries (so no-op button clicks don't bloat log or change barcode).
+        if (ActionLogs.Count > 0)
+        {
+            string prev = ActionLogs[^1];
+            int bracketEnd = prev.IndexOf("] ", StringComparison.Ordinal);
+            string prevBody = bracketEnd >= 0 ? prev[(bracketEnd + 2)..] : prev;
+            if (string.Equals(prevBody, message, StringComparison.Ordinal))
+                return;
+        }
+
         ActionLogs.Add($"[{DateTime.Now:HH:mm:ss}] {message}");
         if (ActionLogs.Count > 50)
             ActionLogs.RemoveAt(0);
@@ -163,14 +174,52 @@ public sealed class BuildSession
     {
         UpdateCurrentLevelLog();
         var sb = new System.Text.StringBuilder();
-        for (int lvl = GameConstants.MinLevel; lvl < Player.Level; lvl++)
+        int emptyStart = -1;
+        int emptyEnd = -1;
+
+        void FlushEmptyRange()
         {
-            var snap = Progress[lvl];
-            if (snap != null && snap.LevelLogs.TryGetValue(lvl, out var text) && !string.IsNullOrEmpty(text))
-                sb.Append(text);
+            if (emptyStart < 0)
+                return;
+            if (emptyStart == emptyEnd)
+                sb.AppendLine($"Уровень: {emptyStart}");
+            else
+                sb.AppendLine($"Уровень: {emptyStart}-{emptyEnd}");
+            emptyStart = -1;
+            emptyEnd = -1;
         }
-        if (Player.LevelLogs.TryGetValue(Player.Level, out var curText) && !string.IsNullOrEmpty(curText))
-            sb.Append(curText);
+
+        for (int lvl = GameConstants.MinLevel; lvl <= Player.Level; lvl++)
+        {
+            string? text;
+            if (lvl == Player.Level)
+            {
+                Player.LevelLogs.TryGetValue(lvl, out text);
+            }
+            else
+            {
+                var snap = Progress[lvl];
+                text = null;
+                if (snap != null)
+                    snap.LevelLogs.TryGetValue(lvl, out text);
+            }
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                if (emptyStart < 0)
+                    emptyStart = lvl;
+                emptyEnd = lvl;
+            }
+            else
+            {
+                FlushEmptyRange();
+                sb.Append(text);
+                if (!text.EndsWith('\n'))
+                    sb.AppendLine();
+            }
+        }
+
+        FlushEmptyRange();
         return sb.ToString();
     }
 

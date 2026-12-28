@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "gDZkDi2uTtk=",
+  "dgSpecHash": "dqn9CoBwk0w=",
   "success": true,
-  "projectFilePath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
+  "projectFilePath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Archer\\.nuget\\packages\\microsoft.net.illink.tasks\\8.0.34\\microsoft.net.illink.tasks.8.0.34.nupkg.sha512"
   ],

@@ -100,12 +100,18 @@ public sealed class MainForm : Form
     private readonly TabPage _tabCreation = new("Создание персонажа");
     private readonly TabPage _tabProgression = new("Прокачка");
     private readonly TabPage _tabMutations = new("Мутации");
-    private readonly TabPage _tabCost = new("Стоимость");
     private readonly Panel _logPanel = new();
     private readonly Label _lblLogHeader = new();
     private readonly RichTextBox _txtLog = new();
+    private readonly Label _lblBookBonusBar = new();
+    private readonly Label _lblMicroLog = new();
     private readonly Label _lblNonModeledHeader = new();
     private readonly RichTextBox _txtNonModeled = new();
+    private readonly System.Windows.Forms.Timer _microLogTimer = new();
+    private DateTime _microLogShownAtUtc = DateTime.MinValue;
+    private string _microLogText = string.Empty;
+    private const double MicroLogHoldSeconds = 3.0;
+    private const double MicroLogFadeSeconds = 2.0;
     private readonly Panel _barcodeStrip = new();
     private Bitmap? _barcodeBitmap;
     private readonly ToolTip _paramToolTip = new();
@@ -137,6 +143,12 @@ public sealed class MainForm : Form
     private readonly DataGridView _gridPerks = new();
     private readonly Label _lblTrait1 = new();
     private readonly Label _lblTrait2 = new();
+    private readonly Panel _traitsDivider = new();
+    private readonly Label _lblCostTitle = new();
+    private readonly Font _costTitleFont = new("Segoe UI", 8.75f, FontStyle.Bold);
+    private readonly Font _costTitleHoverFont = new("Segoe UI", 8.75f, FontStyle.Bold | FontStyle.Underline);
+    private readonly Label _lblCostSummaryValue = new();
+    private readonly Label _lblCostSummaryNote = new();
     private readonly Button _btnRadioQuests = new();
     private readonly Button _btnOptions = new();
     private readonly ContextMenuStrip _optionsMenu = new();
@@ -180,15 +192,6 @@ public sealed class MainForm : Form
     private readonly Button _btnMutReset = new();
     private readonly ContextMenuStrip _robotMenu = new();
 
-    // Cost tab controls (borderless clean list + separate bottom total block)
-    private readonly Label _lblCostHeader = new();
-    private readonly Panel _costListPanel = new();
-    private readonly Panel _costDivider = new();
-    private readonly Label _lblCostTotalTitle = new();
-    private readonly Label _lblCostTotalValue = new();
-    private readonly Label _lblCostSpecialNotes = new();
-    private bool _costImplantsExpanded;
-
     public MainForm()
     {
         _settings = ThemeSettings.LoadSettings();
@@ -204,12 +207,13 @@ public sealed class MainForm : Form
         KeyDown += MainForm_KeyDown;
 
         _skillRepeatTimer.Tick += SkillRepeatTimer_Tick;
+        _microLogTimer.Interval = 50;
+        _microLogTimer.Tick += MicroLogTimer_Tick;
 
         BuildTopChrome();
         BuildCreationTab();
         BuildProgressionTab();
         BuildMutationsTab();
-        BuildCostTab();
 
         Controls.AddRange(new Control[]
         {
@@ -220,6 +224,8 @@ public sealed class MainForm : Form
         FormClosing += (_, _) =>
         {
             StopSkillRepeat();
+            _microLogTimer.Stop();
+            _microLogTimer.Dispose();
             SyncSettingsFromControls();
             ThemeSettings.SaveSettings(_settings);
             _barcodeBitmap?.Dispose();
@@ -402,7 +408,12 @@ public sealed class MainForm : Form
         _btnHelp.Text = "Справка";
         _btnHelp.Click += (_, _) =>
         {
-            using var dlg = new HelpForm(_theme);
+            using var dlg = new HelpForm(_theme, () =>
+            {
+                var nextMode = _theme.Mode == ThemeMode.Light ? ThemeMode.DarkGray : ThemeMode.Light;
+                ApplyTheme(nextMode, persist: true);
+                return _theme;
+            });
             dlg.ShowDialog(this);
         };
 
@@ -553,7 +564,6 @@ public sealed class MainForm : Form
         _mainTab.Controls.Add(_tabCreation);
         _mainTab.Controls.Add(_tabProgression);
         _mainTab.Controls.Add(_tabMutations);
-        _mainTab.Controls.Add(_tabCost);
         _mainTab.Selecting += MainTab_Selecting;
 
         // Narrow bottom 2D barcode strip (strictly fits inside 876x762 window without resizing)
@@ -564,7 +574,7 @@ public sealed class MainForm : Form
         _barcodeStrip.BackColor = Color.White;
         _barcodeStrip.Paint += BarcodeStrip_Paint;
 
-        // Split & widened right-side panel: upper Action Log + lower Non-Modeled/Combat Effects
+        // Split & widened right-side panel: upper Action Log + 2-line book/micro-log bar + lower Non-Modeled/Combat Effects
         _logPanel.Location = new Point(876, 36);
         _logPanel.Size = new Size(360, 710);
         _logPanel.Visible = false;
@@ -575,10 +585,23 @@ public sealed class MainForm : Form
         _lblLogHeader.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
 
         _txtLog.Location = new Point(0, 22);
-        _txtLog.Size = new Size(360, 412);
+        _txtLog.Size = new Size(360, 368);
         _txtLog.ReadOnly = true;
         _txtLog.WordWrap = true;
-        _txtLog.Font = new Font("Consolas", 8.75f);
+        _txtLog.Font = new Font("Consolas", 8.5f);
+
+        _lblBookBonusBar.Text = "Общий бонус от книг: 0%";
+        _lblBookBonusBar.Location = new Point(0, 394);
+        _lblBookBonusBar.Size = new Size(360, 19);
+        _lblBookBonusBar.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        _lblBookBonusBar.TextAlign = ContentAlignment.MiddleLeft;
+
+        _lblMicroLog.Text = string.Empty;
+        _lblMicroLog.Location = new Point(0, 415);
+        _lblMicroLog.Size = new Size(360, 19);
+        _lblMicroLog.Font = new Font("Segoe UI", 8.25f);
+        _lblMicroLog.TextAlign = ContentAlignment.MiddleLeft;
+        _lblMicroLog.AutoEllipsis = true;
 
         _lblNonModeledHeader.Text = "Немоделируемые и боевые эффекты";
         _lblNonModeledHeader.Location = new Point(0, 444);
@@ -594,7 +617,7 @@ public sealed class MainForm : Form
 
         _logPanel.Controls.AddRange(new Control[]
         {
-            _lblLogHeader, _txtLog, _lblNonModeledHeader, _txtNonModeled
+            _lblLogHeader, _txtLog, _lblBookBonusBar, _lblMicroLog, _lblNonModeledHeader, _txtNonModeled
         });
     }
 
@@ -945,14 +968,52 @@ public sealed class MainForm : Form
             py += 29;
         }
 
-        var grpTraits = new GroupBox { Text = "Выбранные трейты", Location = new Point(264, 478), Size = new Size(242, 112) };
-        _lblTrait1.Location = new Point(12, 30);
-        _lblTrait1.Size = new Size(218, 24);
-        _lblTrait1.Font = new Font("Segoe UI", 10.25f, FontStyle.Bold);
-        _lblTrait2.Location = new Point(12, 64);
-        _lblTrait2.Size = new Size(218, 24);
-        _lblTrait2.Font = new Font("Segoe UI", 10.25f, FontStyle.Bold);
-        grpTraits.Controls.AddRange(new Control[] { _lblTrait1, _lblTrait2 });
+        var grpTraits = new GroupBox { Text = "Трейты и стоимость", Location = new Point(264, 478), Size = new Size(242, 112) };
+        _lblTrait1.Location = new Point(10, 20);
+        _lblTrait1.Size = new Size(222, 18);
+        _lblTrait1.Font = new Font("Segoe UI", 8.75f, FontStyle.Regular);
+        _lblTrait1.AutoEllipsis = true;
+        _lblTrait2.Location = new Point(10, 38);
+        _lblTrait2.Size = new Size(222, 18);
+        _lblTrait2.Font = new Font("Segoe UI", 8.75f, FontStyle.Regular);
+        _lblTrait2.AutoEllipsis = true;
+
+        _traitsDivider.Location = new Point(10, 60);
+        _traitsDivider.Size = new Size(222, 1);
+
+        _lblCostTitle.Text = "Стоимость:";
+        _lblCostTitle.Location = new Point(10, 65);
+        _lblCostTitle.Size = new Size(82, 18);
+        _lblCostTitle.Font = _costTitleFont;
+        _lblCostTitle.TextAlign = ContentAlignment.MiddleLeft;
+        _lblCostTitle.Cursor = Cursors.Hand;
+        _lblCostTitle.Click += (_, _) =>
+        {
+            using var dlg = new CostDetailsForm(_session, _theme);
+            dlg.ShowDialog(this);
+        };
+        _lblCostTitle.MouseEnter += (_, _) => _lblCostTitle.Font = _costTitleHoverFont;
+        _lblCostTitle.MouseLeave += (_, _) => _lblCostTitle.Font = _costTitleFont;
+        _paramToolTip.SetToolTip(_lblCostTitle, "Нажмите, чтобы открыть подробную стоимость билда");
+
+        _lblCostSummaryValue.Text = "0";
+        _lblCostSummaryValue.Location = new Point(92, 64);
+        _lblCostSummaryValue.Size = new Size(140, 20);
+        _lblCostSummaryValue.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblCostSummaryValue.TextAlign = ContentAlignment.MiddleRight;
+
+        _lblCostSummaryNote.Text = string.Empty;
+        _lblCostSummaryNote.Location = new Point(86, 85);
+        _lblCostSummaryNote.Size = new Size(146, 18);
+        _lblCostSummaryNote.Font = new Font("Segoe UI", 7.25f, FontStyle.Regular);
+        _lblCostSummaryNote.TextAlign = ContentAlignment.MiddleRight;
+        _lblCostSummaryNote.AutoEllipsis = true;
+
+        grpTraits.Controls.AddRange(new Control[]
+        {
+            _lblTrait1, _lblTrait2, _traitsDivider,
+            _lblCostTitle, _lblCostSummaryValue, _lblCostSummaryNote
+        });
 
         var grpBottomBonuses = new GroupBox { Text = "Доп. бонусы, импланты и задания", Location = new Point(264, 598), Size = new Size(577, 78) };
         _btnRadioQuests.Text = "Радиоквесты";
@@ -1284,44 +1345,48 @@ public sealed class MainForm : Form
         });
     }
 
-    private void BuildCostTab()
+    private void ShowMicroLog(string message)
     {
-        _lblCostHeader.Text = "Расходы билда";
-        _lblCostHeader.Location = new Point(18, 16);
-        _lblCostHeader.Size = new Size(816, 26);
-        _lblCostHeader.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+        if (string.IsNullOrWhiteSpace(message))
+            return;
 
-        _costListPanel.Location = new Point(18, 48);
-        _costListPanel.Size = new Size(816, 530);
-        _costListPanel.BorderStyle = BorderStyle.None;
-        _costListPanel.AutoScroll = true;
+        _microLogText = message.Trim();
+        _microLogShownAtUtc = DateTime.UtcNow;
+        _lblMicroLog.Text = _microLogText;
+        _lblMicroLog.ForeColor = _theme.ForePrimary;
+        _microLogTimer.Start();
+    }
 
-        _costDivider.Location = new Point(18, 588);
-        _costDivider.Size = new Size(816, 1);
-
-        _lblCostTotalTitle.Text = "Общая стоимость";
-        _lblCostTotalTitle.Location = new Point(18, 604);
-        _lblCostTotalTitle.Size = new Size(340, 32);
-        _lblCostTotalTitle.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
-        _lblCostTotalTitle.TextAlign = ContentAlignment.MiddleLeft;
-
-        _lblCostTotalValue.Text = "0";
-        _lblCostTotalValue.Location = new Point(420, 598);
-        _lblCostTotalValue.Size = new Size(414, 42);
-        _lblCostTotalValue.Font = new Font("Segoe UI", 22f, FontStyle.Bold);
-        _lblCostTotalValue.TextAlign = ContentAlignment.MiddleRight;
-
-        _lblCostSpecialNotes.Text = string.Empty;
-        _lblCostSpecialNotes.Location = new Point(420, 644);
-        _lblCostSpecialNotes.Size = new Size(414, 26);
-        _lblCostSpecialNotes.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold);
-        _lblCostSpecialNotes.TextAlign = ContentAlignment.MiddleRight;
-
-        _tabCost.Controls.AddRange(new Control[]
+    private void UpdateMicroLogColor()
+    {
+        if (string.IsNullOrEmpty(_microLogText))
         {
-            _lblCostHeader, _costListPanel, _costDivider,
-            _lblCostTotalTitle, _lblCostTotalValue, _lblCostSpecialNotes
-        });
+            _lblMicroLog.Text = string.Empty;
+            return;
+        }
+
+        double elapsed = (DateTime.UtcNow - _microLogShownAtUtc).TotalSeconds;
+        if (elapsed <= MicroLogHoldSeconds)
+        {
+            _lblMicroLog.ForeColor = _theme.ForePrimary;
+            return;
+        }
+
+        double fadeRatio = (elapsed - MicroLogHoldSeconds) / MicroLogFadeSeconds;
+        if (fadeRatio >= 1.0)
+        {
+            _microLogText = string.Empty;
+            _lblMicroLog.Text = string.Empty;
+            _microLogTimer.Stop();
+            return;
+        }
+
+        _lblMicroLog.ForeColor = AppTheme.BlendColor(_theme.ForePrimary, _theme.WindowBack, fadeRatio);
+    }
+
+    private void MicroLogTimer_Tick(object? sender, EventArgs e)
+    {
+        UpdateMicroLogColor();
     }
 
     private void ApplySettingsToControls()
@@ -1378,8 +1443,11 @@ public sealed class MainForm : Form
         _txtDrugsInfo.ForeColor = _theme.ForePrimary;
         RefreshDrugsPanelUi();
         RefreshMutationsView();
-        RefreshCostView();
-        _costDivider.BackColor = _theme.BorderColor;
+        _traitsDivider.BackColor = _theme.BorderColor;
+        RefreshCostSummaryBox();
+        _lblBookBonusBar.ForeColor = _theme.ForePrimary;
+        UpdateMicroLogColor();
+        RefreshActionLogView();
         foreach (Control c in _drugsPanel.Controls)
         {
             if (Equals(c.Tag, "divider"))
@@ -1622,22 +1690,127 @@ public sealed class MainForm : Form
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
     }
 
-    private void RefreshActionLogView()
+    private void AppendColoredLogLine(string rawLine, Color perkColor, Color skillColor, Color itemColor)
     {
-        var levelLog = _session.BuildFullLogText();
-        if (_session.ActionLogs.Count == 0)
+        string line = rawLine.TrimEnd('\r');
+        int perkMarkerIdx = line.IndexOf("< Взят перк >", StringComparison.Ordinal);
+        if (perkMarkerIdx >= 0)
         {
-            _txtLog.Text = levelLog;
+            int splitIdx = perkMarkerIdx + "< Взят перк >".Length;
+            _txtLog.SelectionColor = _theme.ForePrimary;
+            _txtLog.AppendText(line[..splitIdx]);
+            _txtLog.SelectionColor = perkColor;
+            _txtLog.AppendText(line[splitIdx..] + "\n");
             return;
         }
-        var sb = new System.Text.StringBuilder();
-        sb.Append(levelLog);
-        if (levelLog.Length > 0 && !levelLog.EndsWith('\n'))
-            sb.AppendLine();
-        sb.AppendLine("— События —");
-        foreach (var entry in _session.ActionLogs)
-            sb.AppendLine(entry);
-        _txtLog.Text = sb.ToString();
+
+        string trimmed = line.TrimStart();
+        if (trimmed.StartsWith("Задание:", StringComparison.Ordinal)
+            || trimmed.StartsWith("Радиоквест:", StringComparison.Ordinal)
+            || trimmed.StartsWith("Имплант:", StringComparison.Ordinal)
+            || trimmed.StartsWith("Покупной бонус:", StringComparison.Ordinal)
+            || trimmed.StartsWith("Покупка ", StringComparison.Ordinal)
+            || trimmed.StartsWith("РК ", StringComparison.Ordinal))
+        {
+            int prefixLen = line.Length - trimmed.Length;
+            if (prefixLen > 0)
+            {
+                _txtLog.SelectionColor = _theme.ForePrimary;
+                _txtLog.AppendText(line[..prefixLen]);
+            }
+            _txtLog.SelectionColor = itemColor;
+            _txtLog.AppendText(trimmed + "\n");
+            return;
+        }
+
+        int colonIdx = line.IndexOf(": ", StringComparison.Ordinal);
+        if (colonIdx >= 0)
+        {
+            int secondColonIdx = line.IndexOf(": ", colonIdx + 2, StringComparison.Ordinal);
+            if (secondColonIdx >= 0 && line.StartsWith("Уровень:", StringComparison.Ordinal))
+            {
+                string body = line[(secondColonIdx + 2)..];
+                if (body.StartsWith("Задание:", StringComparison.Ordinal)
+                    || body.StartsWith("Радиоквест:", StringComparison.Ordinal)
+                    || body.StartsWith("Имплант:", StringComparison.Ordinal)
+                    || body.StartsWith("Покупной бонус:", StringComparison.Ordinal)
+                    || body.StartsWith("Покупка ", StringComparison.Ordinal)
+                    || body.StartsWith("РК ", StringComparison.Ordinal))
+                {
+                    _txtLog.SelectionColor = _theme.ForePrimary;
+                    _txtLog.AppendText(line[..(secondColonIdx + 2)]);
+                    _txtLog.SelectionColor = itemColor;
+                    _txtLog.AppendText(body + "\n");
+                    return;
+                }
+                if (body.Contains("Повышение навыков от чтения книг", StringComparison.Ordinal) || body.Contains("->", StringComparison.Ordinal))
+                {
+                    _txtLog.SelectionColor = _theme.ForePrimary;
+                    _txtLog.AppendText(line[..(secondColonIdx + 2)]);
+                    _txtLog.SelectionColor = skillColor;
+                    _txtLog.AppendText(body + "\n");
+                    return;
+                }
+            }
+        }
+
+        if (trimmed.Contains("Повышение навыков от чтения книг", StringComparison.Ordinal) || trimmed.Contains("->", StringComparison.Ordinal))
+        {
+            _txtLog.SelectionColor = skillColor;
+            _txtLog.AppendText(line + "\n");
+            return;
+        }
+
+        _txtLog.SelectionColor = _theme.ForePrimary;
+        _txtLog.AppendText(line + "\n");
+    }
+
+    private void RefreshActionLogView()
+    {
+        var computed = _session.Computed;
+        _lblBookBonusBar.Text = $"Общий бонус от книг: {computed.TotalBookBonusPercent}%";
+
+        Color perkColor = _theme.Mode == ThemeMode.DarkGray
+            ? Color.FromArgb(125, 185, 255)
+            : Color.FromArgb(37, 99, 235);
+        Color skillColor = _theme.Mode == ThemeMode.DarkGray
+            ? Color.FromArgb(110, 220, 145)
+            : Color.FromArgb(21, 128, 61);
+        Color itemColor = _theme.Mode == ThemeMode.DarkGray
+            ? Color.FromArgb(210, 165, 255)
+            : Color.FromArgb(126, 34, 206);
+
+        var levelLog = _session.BuildFullLogText();
+        _txtLog.SuspendLayout();
+        try
+        {
+            _txtLog.Clear();
+            if (!string.IsNullOrEmpty(levelLog))
+            {
+                var lines = levelLog.Split('\n');
+                foreach (var raw in lines)
+                {
+                    if (raw.Length == 0 || raw == "\r")
+                        continue;
+                    AppendColoredLogLine(raw, perkColor, skillColor, itemColor);
+                }
+            }
+
+            if (_session.ActionLogs.Count > 0)
+            {
+                _txtLog.SelectionColor = _theme.ForeSecondary;
+                _txtLog.AppendText("— События —\n");
+                foreach (var entry in _session.ActionLogs)
+                {
+                    _txtLog.SelectionColor = _theme.ForeSecondary;
+                    _txtLog.AppendText(entry + "\n");
+                }
+            }
+        }
+        finally
+        {
+            _txtLog.ResumeLayout();
+        }
         RefreshBarcodeStrip();
     }
 
@@ -1945,6 +2118,7 @@ public sealed class MainForm : Form
             _txtTraitInfo.Text = string.Join("\r\n\r\n", lines);
         }
 
+        _chkStepX3.Text = _session.Player.SelectedTraits.Contains(TraitId.Skilled) ? "х4" : "х3";
         RefreshNonModeledEffects(computed);
         RefreshBarcodeStrip();
     }
@@ -1977,10 +2151,6 @@ public sealed class MainForm : Form
         else if (e.TabPage == _tabMutations)
         {
             RefreshMutationsView();
-        }
-        else if (e.TabPage == _tabCost)
-        {
-            RefreshCostView();
         }
     }
 
@@ -2018,123 +2188,17 @@ public sealed class MainForm : Form
         }
     }
 
-    private static string FormatImplantCount(int count)
-    {
-        int abs = Math.Abs(count);
-        int mod100 = abs % 100;
-        if (mod100 is >= 11 and <= 14)
-            return $"{count} имплантов";
-        return (abs % 10) switch
-        {
-            1 => $"{count} имплант",
-            2 or 3 or 4 => $"{count} импланта",
-            _ => $"{count} имплантов"
-        };
-    }
-
-    private void RefreshCostView()
+    private void RefreshCostSummaryBox()
     {
         var breakdown = BuildCostCalculator.Calculate(_session.Player);
-        _costDivider.BackColor = _theme.BorderColor;
-        _lblCostTotalValue.Text = BuildCostCalculator.FormatAmount(breakdown.TotalCost);
-        _lblCostTotalValue.ForeColor = _theme.ForePrimary;
-        _lblCostTotalTitle.ForeColor = _theme.ForePrimary;
-        _lblCostHeader.ForeColor = _theme.ForePrimary;
-        _lblCostSpecialNotes.Text = string.Join("   |   ", breakdown.SpecialRequirements);
-        _lblCostSpecialNotes.ForeColor = _theme.ForePrimary;
-
-        _costListPanel.SuspendLayout();
-        try
-        {
-            foreach (Control old in _costListPanel.Controls)
-                old.Dispose();
-            _costListPanel.Controls.Clear();
-
-            if (breakdown.Lines.Count == 0)
-            {
-                var emptyLbl = new Label
-                {
-                    Text = "Платных улучшений пока нет.",
-                    Location = new Point(0, 6),
-                    Size = new Size(780, 24),
-                    ForeColor = _theme.ForeSecondary,
-                    Font = new Font("Segoe UI", 10f)
-                };
-                _costListPanel.Controls.Add(emptyLbl);
-                return;
-            }
-
-            int width = _costListPanel.ClientSize.Width > 100 ? _costListPanel.ClientSize.Width - 24 : 780;
-            int y = 2;
-
-            void AddCostRow(string labelText, long cost, int leftIndent, bool isSubRow)
-            {
-                var lblName = new Label
-                {
-                    Text = labelText,
-                    Location = new Point(leftIndent, y),
-                    Size = new Size(Math.Max(180, width - 150 - leftIndent), 22),
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    ForeColor = isSubRow ? _theme.ForeSecondary : _theme.ForePrimary,
-                    Font = new Font("Segoe UI", isSubRow ? 9.25f : 10f),
-                    AutoEllipsis = true
-                };
-                var lblCost = new Label
-                {
-                    Text = $"+{BuildCostCalculator.FormatAmount(cost)}",
-                    Location = new Point(Math.Max(200, width - 144), y),
-                    Size = new Size(144, 22),
-                    TextAlign = ContentAlignment.MiddleRight,
-                    ForeColor = isSubRow ? _theme.ForeSecondary : _theme.ForePrimary,
-                    Font = new Font("Segoe UI", isSubRow ? 9.25f : 10f, isSubRow ? FontStyle.Regular : FontStyle.Bold)
-                };
-                _costListPanel.Controls.Add(lblName);
-                _costListPanel.Controls.Add(lblCost);
-                y += isSubRow ? 21 : 24;
-            }
-
-            if (breakdown.ImplantLines.Count > 0)
-            {
-                var btnToggle = new Button
-                {
-                    Text = _costImplantsExpanded ? "−" : "+",
-                    Location = new Point(0, y + 2),
-                    Size = new Size(20, 20),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = _theme.ButtonBack,
-                    ForeColor = _theme.ForePrimary,
-                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    Padding = Padding.Empty,
-                    TabStop = false,
-                    Cursor = Cursors.Hand
-                };
-                btnToggle.FlatAppearance.BorderColor = _theme.ButtonBorder;
-                btnToggle.FlatAppearance.BorderSize = 1;
-                btnToggle.Click += (_, _) =>
-                {
-                    _costImplantsExpanded = !_costImplantsExpanded;
-                    RefreshCostView();
-                };
-                _costListPanel.Controls.Add(btnToggle);
-
-                AddCostRow(FormatImplantCount(breakdown.ImplantLines.Count), breakdown.ImplantsTotalCost, leftIndent: 26, isSubRow: false);
-
-                if (_costImplantsExpanded)
-                {
-                    foreach (var implantLine in breakdown.ImplantLines)
-                        AddCostRow(implantLine.Label, implantLine.Cost, leftIndent: 26, isSubRow: true);
-                    y += 4;
-                }
-            }
-
-            foreach (var line in breakdown.OtherLines)
-                AddCostRow(line.Label, line.Cost, leftIndent: 0, isSubRow: false);
-        }
-        finally
-        {
-            _costListPanel.ResumeLayout();
-        }
+        _lblCostTitle.ForeColor = _theme.CostLinkFore;
+        _lblCostSummaryValue.Text = BuildCostCalculator.FormatAmount(breakdown.TotalCost);
+        _lblCostSummaryValue.ForeColor = _theme.GetCostValueColor(breakdown.TotalCost);
+        _lblCostSummaryNote.Text = breakdown.SpecialRequirements.Count > 0
+            ? string.Join(" | ", breakdown.SpecialRequirements)
+            : string.Empty;
+        _lblCostSummaryNote.ForeColor = _theme.CostSpecialNoteFore;
+        _traitsDivider.BackColor = _theme.BorderColor;
     }
 
     private void RefreshProgressionView()
@@ -2174,6 +2238,7 @@ public sealed class MainForm : Form
         _btnLevelUp.Enabled = _session.Player.Level < GameConstants.MaxLevel;
         _txtFreeSkillPoints.Text = _session.Player.FreeSkillPoints.ToString();
 
+        _chkStepX3.Text = _session.Player.SelectedTraits.Contains(TraitId.Skilled) ? "х4" : "х3";
         _lblTrait1.Text = _session.Player.SelectedTraits.Count > 0
             ? GameCatalog.GetTrait(_session.Player.SelectedTraits[0]).Name
             : "нет";
@@ -2259,7 +2324,7 @@ public sealed class MainForm : Form
         RefreshMutationsView();
         RefreshActionLogView();
         RefreshNonModeledEffects(computed);
-        RefreshCostView();
+        RefreshCostSummaryBox();
     }
 
     private void RefreshMutationsView()
@@ -2442,11 +2507,14 @@ public sealed class MainForm : Form
         if (targetType == MutationType.None)
         {
             _session.AppendActionLog("Мутация сброшена.");
+            ShowMicroLog("Мутация сброшена");
         }
         else
         {
             var targetDef = MutationCatalog.Get(targetType);
-            _session.AppendActionLog($"Выбрана мутация: {targetDef?.DisplayName ?? targetType.ToString()}.");
+            string name = targetDef?.DisplayName ?? targetType.ToString();
+            _session.AppendActionLog($"Выбрана мутация: {name}.");
+            ShowMicroLog($"Мутация: {name}");
         }
 
         RefreshProgressionView();
@@ -2550,10 +2618,24 @@ public sealed class MainForm : Form
     private void StepLevel(bool isIncrease)
     {
         StopSkillRepeat();
-        // First x3 jump from starting level 1 lands on level 3 (2 steps), then 3 -> 6 -> 9 -> ...
-        int steps = _chkStepX3.Checked
-            ? (isIncrease && _session.Player.Level == GameConstants.MinLevel ? 2 : 3)
-            : 1;
+        int interval = _session.Player.SelectedTraits.Contains(TraitId.Skilled)
+            ? GameConstants.SkilledPerkInterval
+            : GameConstants.DefaultPerkInterval;
+        int steps = 1;
+        if (_chkStepX3.Checked)
+        {
+            int cur = _session.Player.Level;
+            if (isIncrease)
+            {
+                int target = Math.Min(GameConstants.MaxLevel, ((cur / interval) + 1) * interval);
+                steps = Math.Max(1, target - cur);
+            }
+            else
+            {
+                int target = Math.Max(GameConstants.MinLevel, ((cur - 1) / interval) * interval);
+                steps = Math.Max(1, cur - target);
+            }
+        }
         int pendingBefore = _session.Player.PendingPerkPoints;
         bool anyChanged = false;
 
@@ -2697,10 +2779,15 @@ public sealed class MainForm : Form
     private void BtnReadAllBooks_Click(object? sender, EventArgs e)
     {
         int total = BuildOperations.ReadAllBooks(_session.Player);
-        _session.AppendActionLog(total > 0
-            ? $"Прочитаны все доступные книги (+{total}%)."
-            : "Все доступные книги уже прочитаны или навыки на максимуме.");
-        RefreshProgressionView();
+        if (total > 0)
+        {
+            ShowMicroLog($"Книги: +{total}%");
+            RefreshProgressionView();
+        }
+        else
+        {
+            ShowMicroLog("Все доступные книги уже прочитаны");
+        }
     }
 
     private void BtnReadSelectedBooks_Click(object? sender, EventArgs e)
@@ -2717,22 +2804,34 @@ public sealed class MainForm : Form
         }
 
         int total = BuildOperations.ReadMaxBooksForSkills(_session.Player, selectedSkills);
-        _session.AppendActionLog(total > 0
-            ? $"Прочитаны книги для выбранных навыков ({selectedSkills.Count}): +{total}%."
-            : "Для выбранных навыков все доступные книги уже прочитаны.");
-        RefreshProgressionView();
+        if (total > 0)
+        {
+            ShowMicroLog($"Книги (выделенные): +{total}%");
+            RefreshProgressionView();
+        }
+        else
+        {
+            ShowMicroLog("Для выбранных навыков книги уже прочитаны");
+        }
     }
 
     private void BtnResetBooks_Click(object? sender, EventArgs e)
     {
+        if (_session.Player.TotalBooksRead == 0)
+        {
+            ShowMicroLog("Книг для сброса нет");
+            return;
+        }
+
         BuildOperations.ResetBooks(_session.Player);
         _session.AppendActionLog("Прочитанные книги сброшены.");
+        ShowMicroLog("Книги сброшены");
         RefreshProgressionView();
     }
 
     private void BtnSelectBooks_Click(object? sender, EventArgs e)
     {
-        using var dlg = new BookSelectForm(_session, _theme, RefreshProgressionView);
+        using var dlg = new BookSelectForm(_session, _theme, RefreshProgressionView, ShowMicroLog);
         dlg.ShowDialog(this);
     }
 
@@ -2751,8 +2850,15 @@ public sealed class MainForm : Form
         }
 
         int added = BuildOperations.ApplyAllChips(_session.Player);
-        _session.AppendActionLog(added > 0 ? $"Установлено имплантов: +{added}." : "Все импланты уже установлены.");
-        RefreshProgressionView();
+        if (added > 0)
+        {
+            ShowMicroLog(added == 1 ? "Установлен имплант" : $"Установлено имплантов: {added}");
+            RefreshProgressionView();
+        }
+        else
+        {
+            ShowMicroLog("Все импланты уже установлены");
+        }
     }
 
     private void BtnChips_Click(object? sender, EventArgs e)
@@ -2763,19 +2869,19 @@ public sealed class MainForm : Form
             return;
         }
 
-        using var dlg = new ChipSelectForm(_session, _theme, RefreshProgressionView);
+        using var dlg = new ChipSelectForm(_session, _theme, RefreshProgressionView, ShowMicroLog);
         dlg.ShowDialog(this);
     }
 
     private void BtnQuests_Click(object? sender, EventArgs e)
     {
-        using var dlg = new QuestSelectForm(_session, _theme, RefreshProgressionView, _settings.IgnoreQuestRequirements);
+        using var dlg = new QuestSelectForm(_session, _theme, RefreshProgressionView, _settings.IgnoreQuestRequirements, ShowMicroLog);
         dlg.ShowDialog(this);
     }
 
     private void BtnRadioQuests_Click(object? sender, EventArgs e)
     {
-        using var dlg = new RadioQuestSelectForm(_session, _theme, RefreshProgressionView, Height);
+        using var dlg = new RadioQuestSelectForm(_session, _theme, RefreshProgressionView, Height, ShowMicroLog);
         dlg.ShowDialog(this);
     }
 
@@ -3069,6 +3175,7 @@ public sealed class MainForm : Form
         _session.ResetProgressionKeepCreation();
         CloseDrugsPanel();
         _session.AppendActionLog("Прокачка сброшена к уровню 1.");
+        ShowMicroLog("Прокачка сброшена");
         RefreshProgressionView();
     }
 
@@ -3079,6 +3186,7 @@ public sealed class MainForm : Form
         CloseDrugsPanel();
         _session.ActionLogs.Clear();
         _session.AppendActionLog("Создан новый персонаж.");
+        ShowMicroLog("Создан новый персонаж");
         _mainTab.SelectedTab = _tabCreation;
         SyncCreationSelectorsFromState();
         RefreshCreationView();

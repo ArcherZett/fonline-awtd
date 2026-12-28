@@ -13,7 +13,7 @@ public static class PerkCatalog
         new PerkDefinition(
             Id: 0,
             Name: "Пробой брони",
-            Description: "Bypass брони гранатами",
+            Description: "Отнимает 30% от резиста к типу урона гранат",
             MinLevel: 18,
             MaxRanks: 1,
             RequiredStats: new[] { 0, 5, 0, 0, 0, 8, 0 },
@@ -247,7 +247,7 @@ public static class PerkCatalog
         new PerkDefinition(
             Id: 13,
             Name: "Оптимизация",
-            Description: "Использование предметов из инвентаря отнимает на 2 ОД меньше",
+            Description: "Использование предметов из инвентаря и перезарядка требует на 1/3 меньше ОД",
             MinLevel: 3,
             MaxRanks: 1,
             RequiredStats: new[] { 0, 0, 0, 0, 0, 5, 0 },
@@ -1345,7 +1345,7 @@ public static class PerkCatalog
         new PerkDefinition(
             Id: 74,
             Name: "Снайпер",
-            Description: "С данным бонусом, при стрельбе по частям тела, выстрел имеет намного больше шансов оказаться критическим для вашего противника. А еще +5 критролла при прицельной атаке",
+            Description: "С данным бонусом, при стрельбе по частям тела, выстрел имеет намного больше шансов оказаться критическим для вашего противника.",
             MinLevel: 18,
             MaxRanks: 1,
             RequiredStats: new[] { 0, 8, 0, 0, 0, 6, 0 },
@@ -1435,7 +1435,7 @@ public static class PerkCatalog
         new PerkDefinition(
             Id: 79,
             Name: "Целитель",
-            Description: "+30-40 очков жизней при использовании Санитара",
+            Description: "+30-40 очков жизней при использовании Санитара (растягивается на все тики)",
             MinLevel: 3,
             MaxRanks: 2,
             RequiredStats: new[] { 0, 7, 0, 0, 5, 6, 0 },
@@ -1543,7 +1543,7 @@ public static class PerkCatalog
         new PerkDefinition(
             Id: 85,
             Name: "Перегруппировка",
-            Description: "Вы освоили технику, дающую вам шанс перегруппироваться, чтобы нанести ответный удар, при каждом удачном уклонении.",
+            Description: "25% шанса восстановить все ОД при каждом удачном уклонении.",
             MinLevel: 18,
             MaxRanks: 1,
             RequiredStats: new[] { 0, 0, 0, 0, 0, 0, 0 },
@@ -1557,7 +1557,8 @@ public static class PerkCatalog
             IsHereAndNow: false,
             IsExtraTag: false,
             IsBookworm: false,
-            IsNotWorking: false)
+            IsNotWorking: false,
+            WarningNote: "Этот перк может быть отключен!")
     };
 
     private static readonly Dictionary<int, PerkDefinition> Map = All.ToDictionary(p => p.Id);

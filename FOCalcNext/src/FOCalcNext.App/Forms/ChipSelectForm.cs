@@ -15,6 +15,7 @@ public sealed class ChipSelectForm : Form
     private readonly BuildSession _session;
     private readonly AppTheme _theme;
     private readonly Action _onChanged;
+    private readonly Action<string>? _onMicroLog;
 
     private readonly ListBox _listChips = new();
     private readonly Label _lblCounts = new();
@@ -25,11 +26,12 @@ public sealed class ChipSelectForm : Form
     private readonly Button _btnRemoveSelected = new();
     private readonly Button _btnClose = new();
 
-    public ChipSelectForm(BuildSession session, AppTheme theme, Action onChanged)
+    public ChipSelectForm(BuildSession session, AppTheme theme, Action onChanged, Action<string>? onMicroLog = null)
     {
         _session = session;
         _theme = theme;
         _onChanged = onChanged;
+        _onMicroLog = onMicroLog;
 
         Text = "Импланты (чипы)";
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -174,15 +176,22 @@ public sealed class ChipSelectForm : Form
             return;
         }
 
+        var appliedNames = new List<string>();
         bool changed = false;
         foreach (var item in _listChips.SelectedItems.OfType<ChipListItem>())
         {
             if (BuildOperations.ApplyChip(_session.Player, item.Id))
+            {
                 changed = true;
+                appliedNames.Add(item.Name);
+            }
         }
 
         if (changed)
         {
+            _onMicroLog?.Invoke(appliedNames.Count == 1
+                ? $"Имплант: {appliedNames[0]}"
+                : $"Установлено имплантов: {appliedNames.Count}");
             _onChanged();
             DialogResult = DialogResult.OK;
             Close();
@@ -195,15 +204,24 @@ public sealed class ChipSelectForm : Form
 
     private void BtnRemoveSelected_Click(object? sender, EventArgs e)
     {
+        var removedNames = new List<string>();
         bool changed = false;
         foreach (var item in _listChips.SelectedItems.OfType<ChipListItem>())
         {
             if (BuildOperations.RemoveChip(_session.Player, item.Id))
+            {
                 changed = true;
+                removedNames.Add(item.Name);
+            }
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(removedNames.Count == 1
+                ? $"Снят имплант: {removedNames[0]}"
+                : $"Снято имплантов: {removedNames.Count}");
             _onChanged();
+        }
 
         UpdateDetailsAndButtons();
         _listChips.Invalidate();

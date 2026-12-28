@@ -14,17 +14,19 @@ public sealed class BookSelectForm : Form
     private readonly BuildSession _session;
     private readonly AppTheme _theme;
     private readonly Action _onChanged;
+    private readonly Action<string>? _onMicroLog;
 
     private readonly Label _lblHint = new();
     private readonly Label _lblSummary = new();
     private readonly Dictionary<SkillId, Button> _skillButtons = new();
     private readonly Button _btnClose = new();
 
-    public BookSelectForm(BuildSession session, AppTheme theme, Action onChanged)
+    public BookSelectForm(BuildSession session, AppTheme theme, Action onChanged, Action<string>? onMicroLog = null)
     {
         _session = session;
         _theme = theme;
         _onChanged = onChanged;
+        _onMicroLog = onMicroLog;
 
         Text = "Выбрать книги";
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -92,23 +94,24 @@ public sealed class BookSelectForm : Form
         if (readBefore > 0)
         {
             int cleared = BuildOperations.ResetBooksForSkill(_session.Player, skillId);
-            _session.AppendActionLog($"Книги «{skillName}» сброшены ({cleared} шт.).");
-            _onChanged();
+            if (cleared > 0)
+            {
+                _onMicroLog?.Invoke($"Сброшены книги: {skillName}");
+                _onChanged();
+            }
         }
         else
         {
             int gained = BuildOperations.ReadMaxBooksForSkill(_session.Player, skillId);
             if (gained > 0)
             {
-                var maxBooks = _session.Computed.MaxBooksPerSkill;
-                int readNow = _session.Player.BooksReadBySkill[(int)skillId];
-                _session.AppendActionLog($"Книги «{skillName}»: +{gained}% ({readNow}/{maxBooks}).");
+                _onMicroLog?.Invoke($"Книги «{skillName}»: +{gained}%");
+                _onChanged();
             }
             else
             {
-                _session.AppendActionLog($"Книги «{skillName}»: лимит книг или навыка уже достигнут.");
+                _onMicroLog?.Invoke($"Книги «{skillName}»: лимит достигнут");
             }
-            _onChanged();
         }
 
         RefreshButtons();

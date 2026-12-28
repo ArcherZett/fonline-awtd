@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {}
+    "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {}
   },
   "projects": {
-    "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {
+    "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj",
+        "projectUniqueName": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj",
         "projectName": "FOCalcNext.Core",
-        "projectPath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj",
+        "projectPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj",
         "packagesPath": "C:\\Users\\Archer\\.nuget\\packages\\",
-        "outputPath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\obj\\",
+        "outputPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\Archer\\AppData\\Roaming\\NuGet\\NuGet.Config"

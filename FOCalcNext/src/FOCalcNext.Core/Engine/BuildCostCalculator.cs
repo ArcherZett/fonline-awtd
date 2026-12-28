@@ -10,13 +10,17 @@ public sealed record BuildCostBreakdown(
     IReadOnlyList<BuildCostLine> Lines,
     IReadOnlyList<BuildCostLine> ImplantLines,
     long ImplantsTotalCost,
+    IReadOnlyList<BuildCostLine> PurchasedBonusLines,
+    long PurchasedBonusesTotalCost,
     IReadOnlyList<BuildCostLine> OtherLines,
+    IReadOnlyList<string> RadioQuestLootLines,
     long TotalCost,
     IReadOnlyList<string> SpecialRequirements);
 
 /// <summary>
-/// Pure calculator for total build cost ("Стоимость" tab).
-/// Regular radio quests cost 0. Level-2 Endurance NCR quest and "Покупка" quest modes cost 1 000 000 each
+/// Pure calculator for total build cost ("Стоимость" popup window).
+/// Regular radio quests cost 0 and instead contribute their required turn-in items to RadioQuestLootLines.
+/// Level-2 Endurance NCR quest and "Покупка" quest modes cost 1 000 000 each
 /// (never double-charging Endurance if taken at level 2 AND switched to "Покупка").
 /// </summary>
 public static class BuildCostCalculator
@@ -37,6 +41,17 @@ public static class BuildCostCalculator
 
     public static string FormatAmount(long amount) => amount.ToString("N0", SpaceGroupedFormat);
 
+    private static string CleanLootLabel(string name)
+    {
+        // Remove leading bonus annotations like "+35 ", "+10% ", etc., leaving only the category name (e.g. "Энерго").
+        var trimmed = (name ?? string.Empty).Trim();
+        int idx = 0;
+        while (idx < trimmed.Length && (trimmed[idx] == '+' || trimmed[idx] == '-' || trimmed[idx] == '−' || char.IsDigit(trimmed[idx]) || trimmed[idx] == '%' || trimmed[idx] == ' '))
+            idx++;
+        string cleaned = idx < trimmed.Length ? trimmed[idx..].Trim() : trimmed;
+        return string.IsNullOrWhiteSpace(cleaned) ? trimmed : cleaned;
+    }
+
     public static BuildCostBreakdown Calculate(CharacterBuildState state)
     {
         if (state == null)
@@ -44,12 +59,15 @@ public static class BuildCostCalculator
 
         var lines = new List<BuildCostLine>();
         var implantLines = new List<BuildCostLine>();
+        var purchasedBonusLines = new List<BuildCostLine>();
         var otherLines = new List<BuildCostLine>();
+        var lootLines = new List<string>();
         var special = new List<string>();
         long total = 0;
         long implantsTotal = 0;
+        long purchasedTotal = 0;
 
-        void AddLine(string label, long cost, bool isImplant = false)
+        void AddLine(string label, long cost, bool isImplant = false, bool isPurchasedBonus = false)
         {
             var line = new BuildCostLine(label, cost);
             lines.Add(line);
@@ -57,6 +75,11 @@ public static class BuildCostCalculator
             {
                 implantLines.Add(line);
                 implantsTotal += cost;
+            }
+            else if (isPurchasedBonus)
+            {
+                purchasedBonusLines.Add(line);
+                purchasedTotal += cost;
             }
             else
             {
@@ -124,7 +147,7 @@ public static class BuildCostCalculator
             for (int i = 0; i < state.PurchasedBonusIds.Count; i++)
             {
                 if (GameCatalog.TryGetPurchasedBonus(state.PurchasedBonusIds[i], out var pb) && pb != null && !pb.Repeatable)
-                    AddLine($"Покупка: {pb.Name}", pb.Cost);
+                    AddLine(pb.Name, pb.Cost, isPurchasedBonus: true);
             }
         }
 
@@ -133,15 +156,35 @@ public static class BuildCostCalculator
         {
             int bonus = state.PurchasedRepairSteps * 50;
             string suffix = state.PurchasedRepairSteps > 1 ? $" ({state.PurchasedRepairSteps}×50)" : string.Empty;
-            AddLine($"Покупка: +{bonus} к Ремонту{suffix}", state.PurchasedRepairSteps * RepeatableSkillStepCost);
+            AddLine($"+{bonus} к Ремонту{suffix}", state.PurchasedRepairSteps * RepeatableSkillStepCost, isPurchasedBonus: true);
         }
 
         if (state.PurchasedLockpickSteps > 0)
         {
             int bonus = state.PurchasedLockpickSteps * 50;
             string suffix = state.PurchasedLockpickSteps > 1 ? $" ({state.PurchasedLockpickSteps}×50)" : string.Empty;
-            AddLine($"Покупка: +{bonus} к Взлому{suffix}", state.PurchasedLockpickSteps * RepeatableSkillStepCost);
+            AddLine($"+{bonus} к Взлому{suffix}", state.PurchasedLockpickSteps * RepeatableSkillStepCost, isPurchasedBonus: true);
         }
+
+        // 4b. Regular radio quest required loot (verbatim items, without bonus amounts like +35)
+        if (state.AppliedRadioQuestIds != null)
+        {
+            for (int i = 0; i < state.AppliedRadioQuestIds.Count; i++)
+            {
+                if (GameCatalog.TryGetRadioQuest(state.AppliedRadioQuestIds[i], out var rq)
+                    && rq != null
+                    && !string.IsNullOrWhiteSpace(rq.RequiredItems))
+                {
+                    lootLines.Add($"{CleanLootLabel(rq.Name)}: {rq.RequiredItems}");
+                }
+            }
+        }
+        if (state.RadioLockpickSteps > 0)
+            lootLines.Add($"Отмычки/Большой набор отмычек ×{state.RadioLockpickSteps}");
+        if (state.RadioRepairSteps > 0)
+            lootLines.Add($"Инструменты/Сварка/Швейный набор/Суперремнабор ×{state.RadioRepairSteps}");
+        if (state.RadioOutdoorsmanSteps > 0)
+            lootLines.Add($"Зажигалка/Лопата/Топор ×{state.RadioOutdoorsmanSteps}");
 
         // 5. Mutation (+2 500 000) & Robot combat skill purchase (+2 000 000)
         if (state.SelectedMutation != MutationType.None)
@@ -158,6 +201,15 @@ public static class BuildCostCalculator
             }
         }
 
-        return new BuildCostBreakdown(lines, implantLines, implantsTotal, otherLines, total, special);
+        return new BuildCostBreakdown(
+            lines,
+            implantLines,
+            implantsTotal,
+            purchasedBonusLines,
+            purchasedTotal,
+            otherLines,
+            lootLines,
+            total,
+            special);
     }
 }

@@ -83,9 +83,9 @@ public static class SkillMath
     public static (int Optimum, int FullRed)? GetSoftCapRange(SkillId skillId) => skillId switch
     {
         SkillId.Science => (200, 210),
-        SkillId.Speech => (110, 111),
+        SkillId.Speech => (102, 111),
         SkillId.Doctor => (230, 300),
-        SkillId.Repair => (150, 180),
+        SkillId.Repair => (150, 202),
         _ => null
     };
 

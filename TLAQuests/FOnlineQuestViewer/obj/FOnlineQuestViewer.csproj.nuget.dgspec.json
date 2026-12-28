@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj": {}
+    "F:\\Workspace\\Github\\fonlinecalc-awtd\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj": {}
   },
   "projects": {
-    "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj": {
+    "F:\\Workspace\\Github\\fonlinecalc-awtd\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj",
+        "projectUniqueName": "F:\\Workspace\\Github\\fonlinecalc-awtd\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj",
         "projectName": "FOnlineQuestViewer",
-        "projectPath": "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj",
+        "projectPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\TLAQuests\\FOnlineQuestViewer\\FOnlineQuestViewer.csproj",
         "packagesPath": "C:\\Users\\Archer\\.nuget\\packages\\",
-        "outputPath": "F:\\Workspace\\FOL\\TLAQuests\\FOnlineQuestViewer\\obj\\",
+        "outputPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\TLAQuests\\FOnlineQuestViewer\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\Archer\\AppData\\Roaming\\NuGet\\NuGet.Config"

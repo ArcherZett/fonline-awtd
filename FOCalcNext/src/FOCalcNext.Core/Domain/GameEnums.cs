@@ -3,8 +3,8 @@ namespace FOCalcNext.Core.Domain;
 public static class GameConstants
 {
     public const string ApplicationTitle = "FOnline Калькулятор для сервера AWTD";
-    public const string ApplicationVersion = "2.5";
-    public const string BuildDate = "25.12.2026";
+    public const string ApplicationVersion = "2.6";
+    public const string BuildDate = "27.12.2026";
     public const int BuildSchemaVersion = 7;
     public const int LegacyBuildSchemaVersionV6 = 6;
     public const int LegacyBuildSchemaVersionV5 = 5;

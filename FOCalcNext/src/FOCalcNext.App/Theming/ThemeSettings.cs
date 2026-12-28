@@ -8,12 +8,12 @@ public sealed class UiSettings
     public ThemeMode Theme { get; set; } = ThemeMode.Light;
     public bool SaveSettings { get; set; } = true;
     public bool StepX3 { get; set; }
-    public bool AutoPerkDialog { get; set; } = true;
+    public bool AutoPerkDialog { get; set; }
     public bool IgnoreQuestRequirements { get; set; }
     public bool DisableParamColors { get; set; }
     public bool EnableSkillColors { get; set; } = true;
     public bool UseBuildCode { get; set; }
-    public bool NoBuildCodeFilename { get; set; }
+    public bool NoBuildCodeFilename { get; set; } = true;
     public bool DisableBarcode { get; set; }
 }
 

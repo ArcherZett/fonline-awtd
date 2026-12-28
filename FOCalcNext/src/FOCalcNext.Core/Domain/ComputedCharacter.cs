@@ -33,6 +33,8 @@ public sealed class ComputedCharacter
     public required int[] PreFlatSkills { get; init; }
     public required int[] EffectiveSkills { get; init; }
     public required int[] SkillMinValues { get; init; }
+    public int[] SkillManualRemainderSp { get; init; } = new int[GameConstants.SkillCount];
+    public int[] SkillPerkRemainderPoints { get; init; } = new int[GameConstants.SkillCount];
     public required bool[] IsSkillTagged { get; init; }
     public required int PerkInterval { get; init; }
     public required int MaxBooksPerSkill { get; init; }

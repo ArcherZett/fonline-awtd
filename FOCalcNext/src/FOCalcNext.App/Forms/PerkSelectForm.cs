@@ -329,6 +329,16 @@ public sealed class PerkSelectForm : Form
         _txtDescription.SelectionColor = _theme.ForePrimary;
         _txtDescription.AppendText(perk.Description);
 
+        if (!string.IsNullOrWhiteSpace(perk.WarningNote))
+        {
+            Color darkOrange = _theme.Mode == ThemeMode.DarkGray
+                ? Color.FromArgb(234, 118, 28)
+                : Color.FromArgb(194, 65, 12);
+            _txtDescription.SelectionFont = boldFont;
+            _txtDescription.SelectionColor = darkOrange;
+            _txtDescription.AppendText($"\n\n{perk.WarningNote}");
+        }
+
         if (perk.RequiredKarma > 0)
         {
             _txtDescription.SelectionFont = boldFont;

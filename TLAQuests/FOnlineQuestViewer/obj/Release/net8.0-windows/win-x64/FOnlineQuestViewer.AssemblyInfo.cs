@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FOnlineQuestViewer")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+311bb0a26689a9c0ed78d9be99dd09ffcc453d4f")]
 [assembly: System.Reflection.AssemblyProductAttribute("FOnlineQuestViewer")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FOnlineQuestViewer")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

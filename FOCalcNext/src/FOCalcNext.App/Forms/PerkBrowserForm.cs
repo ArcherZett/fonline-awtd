@@ -627,11 +627,22 @@ public sealed class PerkBrowserForm : Form
         _txtInfo.SelectionColor = _theme.ForePrimary;
         _txtInfo.AppendText(perk.Description);
 
+        if (!string.IsNullOrWhiteSpace(perk.WarningNote))
+        {
+            Color darkOrange = _theme.Mode == ThemeMode.DarkGray
+                ? Color.FromArgb(234, 118, 28)
+                : Color.FromArgb(194, 65, 12);
+            _txtInfo.SelectionFont = bold;
+            _txtInfo.SelectionColor = darkOrange;
+            _txtInfo.AppendText($"\n\n{perk.WarningNote}");
+        }
+
         var flags = new List<string>();
         if (perk.IsHereAndNow) flags.Add("Мгновенный +1 уровень");
         if (perk.IsExtraTag) flags.Add("Дополнительный тег навыка");
         if (perk.IsBookworm) flags.Add("Лимит книг: 15 вместо 10");
         if (perk.Id == GameConstants.PerkIdToughness) flags.Add("-5 / -10 / -15 критролла по персонажу");
+        if (perk.Id == GameConstants.PerkIdSniper) flags.Add("+5 критролла при прицельной атаке");
 
         if (flags.Count > 0)
         {

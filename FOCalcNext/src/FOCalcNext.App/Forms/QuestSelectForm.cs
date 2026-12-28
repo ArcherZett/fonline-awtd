@@ -15,6 +15,7 @@ public sealed class QuestSelectForm : Form
     private readonly BuildSession _session;
     private readonly AppTheme _theme;
     private readonly Action _onChanged;
+    private readonly Action<string>? _onMicroLog;
     private readonly bool _ignoreRequirements;
 
     private readonly ListBox _listQuests = new();
@@ -24,6 +25,7 @@ public sealed class QuestSelectForm : Form
     private readonly Button _btnHolodiskMinus = new();
     private readonly Label _lblHolodiskCount = new();
     private readonly Button _btnHolodiskPlus = new();
+    private readonly Button _btnHolodiskX10 = new();
     private readonly Label _lblHolodiskFreeSp = new();
     private readonly RichTextBox _txtDescription = new();
     private readonly Button _btnApplySelected = new();
@@ -35,12 +37,18 @@ public sealed class QuestSelectForm : Form
     private HashSet<QuestId> _previousSelectedQuestIds = new();
     private readonly int _initialHolodiskSteps;
 
-    public QuestSelectForm(BuildSession session, AppTheme theme, Action onChanged, bool ignoreRequirements = false)
+    public QuestSelectForm(
+        BuildSession session,
+        AppTheme theme,
+        Action onChanged,
+        bool ignoreRequirements = false,
+        Action<string>? onMicroLog = null)
     {
         _session = session;
         _theme = theme;
         _onChanged = onChanged;
         _ignoreRequirements = ignoreRequirements;
+        _onMicroLog = onMicroLog;
         _initialHolodiskSteps = _session.Player.HolodiskSteps;
 
         Text = "Задания (квесты)";
@@ -78,20 +86,26 @@ public sealed class QuestSelectForm : Form
 
         _btnHolodiskMinus.Text = "−";
         _btnHolodiskMinus.Location = new Point(10, 20);
-        _btnHolodiskMinus.Size = new Size(34, 26);
+        _btnHolodiskMinus.Size = new Size(32, 26);
         _btnHolodiskMinus.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
         _btnHolodiskMinus.Click += (_, _) => StepHolodisk(-1);
 
-        _lblHolodiskCount.Location = new Point(50, 20);
-        _lblHolodiskCount.Size = new Size(166, 26);
+        _lblHolodiskCount.Location = new Point(46, 20);
+        _lblHolodiskCount.Size = new Size(132, 26);
         _lblHolodiskCount.TextAlign = ContentAlignment.MiddleCenter;
-        _lblHolodiskCount.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _lblHolodiskCount.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
 
         _btnHolodiskPlus.Text = "+";
-        _btnHolodiskPlus.Location = new Point(222, 20);
-        _btnHolodiskPlus.Size = new Size(34, 26);
+        _btnHolodiskPlus.Location = new Point(182, 20);
+        _btnHolodiskPlus.Size = new Size(32, 26);
         _btnHolodiskPlus.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
         _btnHolodiskPlus.Click += (_, _) => StepHolodisk(1);
+
+        _btnHolodiskX10.Text = "х10";
+        _btnHolodiskX10.Location = new Point(218, 20);
+        _btnHolodiskX10.Size = new Size(42, 26);
+        _btnHolodiskX10.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        _btnHolodiskX10.Click += (_, _) => StepHolodisk(GameConstants.MaxHolodiskSteps - _session.Player.HolodiskSteps);
 
         _lblHolodiskFreeSp.Location = new Point(264, 20);
         _lblHolodiskFreeSp.Size = new Size(136, 26);
@@ -100,7 +114,7 @@ public sealed class QuestSelectForm : Form
 
         _grpHolodisk.Controls.AddRange(new Control[]
         {
-            _btnHolodiskMinus, _lblHolodiskCount, _btnHolodiskPlus, _lblHolodiskFreeSp
+            _btnHolodiskMinus, _lblHolodiskCount, _btnHolodiskPlus, _btnHolodiskX10, _lblHolodiskFreeSp
         });
 
         _txtDescription.Location = new Point(434, 12);
@@ -307,6 +321,9 @@ public sealed class QuestSelectForm : Form
 
     private void StepHolodisk(int delta)
     {
+        if (delta == 0)
+            return;
+
         if (!BuildOperations.StepHolodisk(_session.Player, delta, out var error))
         {
             if (!string.IsNullOrEmpty(error))
@@ -314,6 +331,7 @@ public sealed class QuestSelectForm : Form
             return;
         }
 
+        _onMicroLog?.Invoke($"Голодиски: {_session.Player.HolodiskSteps}/{GameConstants.MaxHolodiskSteps}");
         _onChanged();
         UpdateDetailsAndButtons();
     }
@@ -321,10 +339,11 @@ public sealed class QuestSelectForm : Form
     private void UpdateHolodiskUi()
     {
         int steps = _session.Player.HolodiskSteps;
-        _lblHolodiskCount.Text = $"{steps} / {GameConstants.MaxHolodiskSteps}  (+{steps * GameConstants.HolodiskSkillPointsPerStep} SP)";
+        _lblHolodiskCount.Text = $"{steps}/{GameConstants.MaxHolodiskSteps} (+{steps * GameConstants.HolodiskSkillPointsPerStep} SP)";
         _lblHolodiskFreeSp.Text = $"Своб. SP: {_session.Player.FreeSkillPoints}";
         _btnHolodiskMinus.Enabled = steps > 0;
         _btnHolodiskPlus.Enabled = steps < GameConstants.MaxHolodiskSteps;
+        _btnHolodiskX10.Enabled = steps < GameConstants.MaxHolodiskSteps;
     }
 
     private void UpdateDetailsAndButtons()
@@ -592,6 +611,7 @@ public sealed class QuestSelectForm : Form
             return;
         }
 
+        var appliedNames = new List<string>();
         bool changed = false;
         var blocked = new List<string>();
         foreach (var item in ordered)
@@ -607,11 +627,19 @@ public sealed class QuestSelectForm : Form
             }
 
             if (BuildOperations.ApplyQuest(_session.Player, item.Id, _ignoreRequirements))
+            {
                 changed = true;
+                appliedNames.Add(item.Name);
+            }
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(appliedNames.Count == 1
+                ? $"Выполнено задание: {appliedNames[0]}"
+                : $"Выполнено заданий: {appliedNames.Count}");
             _onChanged();
+        }
 
         if (blocked.Count > 0)
             MessageBox.Show(this, string.Join("\n", blocked), "Часть заданий не применена", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -629,15 +657,24 @@ public sealed class QuestSelectForm : Form
 
     private void BtnRemoveSelected_Click(object? sender, EventArgs e)
     {
+        var removedNames = new List<string>();
         bool changed = false;
         foreach (var item in _listQuests.SelectedItems.OfType<QuestListItem>())
         {
             if (BuildOperations.RemoveQuest(_session.Player, item.Id))
+            {
                 changed = true;
+                removedNames.Add(item.Name);
+            }
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(removedNames.Count == 1
+                ? $"Отменено задание: {removedNames[0]}"
+                : $"Отменено заданий: {removedNames.Count}");
             _onChanged();
+        }
 
         UpdateDetailsAndButtons();
         _listQuests.Invalidate();

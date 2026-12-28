@@ -259,6 +259,8 @@ public static class BuildCalculator
 
             if (perkId == GameConstants.PerkIdToughness && rankCount > 0)
                 nonModeledEffects.Add($"-{rankCount * 5} критролла по персонажу (Крутизна)");
+            if (perkId == GameConstants.PerkIdSniper && rankCount > 0)
+                nonModeledEffects.Add("+5 критролла при прицельной атаке (Снайпер)");
         }
 
         // Layer 4: Chips & Quests (each ID applied once, tracked in coloring factors)
@@ -420,12 +422,20 @@ public static class BuildCalculator
         int[] preFlatSkills = new int[GameConstants.SkillCount];
         int[] effectiveSkills = new int[GameConstants.SkillCount];
         int[] minSkills = new int[GameConstants.SkillCount];
+        int[] skillManualRemainderSp = new int[GameConstants.SkillCount];
+        int[] skillPerkRemainderPoints = new int[GameConstants.SkillCount];
         int[] creationBaseSkills = ComputeBaseSkills(creationStats);
         int[] baseSkills = ComputeBaseSkills(effectiveStats);
 
-        static int ReplayManualSteps(int startVal, IReadOnlyList<SkillManualStep> steps, bool afterPerks, int maxSkillCap)
+        static (int Value, int UnspentSp) ReplayManualSteps(
+            int startVal,
+            int initialBankedSp,
+            IReadOnlyList<SkillManualStep> steps,
+            bool afterPerks,
+            int maxSkillCap)
         {
             int cur = Math.Min(startVal, GameConstants.MaxSkillValue);
+            int bankedSp = Math.Max(0, initialBankedSp);
             int i = 0;
             while (i < steps.Count)
             {
@@ -443,17 +453,17 @@ public static class BuildCalculator
                     i++;
                 }
 
-                int remaining = runSp;
-                while (remaining > 0 && cur < maxSkillCap)
+                bankedSp += runSp;
+                while (bankedSp > 0 && cur < maxSkillCap)
                 {
                     var (nextVal, cost) = SkillMath.ComputeManualRaise(cur, runTagged, maxSkillCap);
-                    if (cost <= 0 || nextVal <= cur || remaining < cost)
+                    if (cost <= 0 || nextVal <= cur || bankedSp < cost)
                         break;
                     cur = nextVal;
-                    remaining -= cost;
+                    bankedSp -= cost;
                 }
             }
-            return cur;
+            return (cur, bankedSp);
         }
 
         for (int sk = 0; sk < GameConstants.SkillCount; sk++)
@@ -475,35 +485,35 @@ public static class BuildCalculator
 
             // Permanent minimum starts at base + trait + tag + books
             int minVal = startVal + bookBonus;
-            int val = ReplayManualSteps(startVal + bookBonus, steps, afterPerks: false, maxCap);
+            var (valAfterPrePerk, unspentBeforePerks) = ReplayManualSteps(startVal + bookBonus, 0, steps, afterPerks: false, maxCap);
+            int val = valAfterPrePerk;
 
-            // Apply permanent perk skill-point bonuses once (and lock them into MinValue so they cannot be lowered away)
+            // Pool all permanent perk SP bonuses + Hintbook SP bonus to avoid truncating integer remainder on each perk individually
+            int pooledPerkPts = questAllSkillPointsBonus;
             for (int p = 0; p < state.SelectedPerks.Count; p++)
             {
                 var perk = PerkCatalog.GetById(state.SelectedPerks[p].PerkId);
-                int perkPts = perk.SkillPointBonuses[sk];
-                if (perkPts != 0)
-                {
-                    int before = val;
-                    int after = SkillMath.ComputeSkillAfterPerkPoints(before, perkPts, isTagged[sk]);
-                    int gain = after - before;
-                    val = after;
-                    minVal = Math.Min(GameConstants.MaxSkillValue, minVal + gain);
-                }
+                pooledPerkPts += perk.SkillPointBonuses[sk];
             }
 
-            // Apply all-skills quest SP bonus (e.g. Fallout Hintbook +6 SP) using the exact same SP curve
-            if (questAllSkillPointsBonus != 0)
+            if (pooledPerkPts != 0)
             {
                 int before = val;
-                int after = SkillMath.ComputeSkillAfterPerkPoints(before, questAllSkillPointsBonus, isTagged[sk]);
+                int basePoints = SkillMath.ComputeSkillPoints(before);
+                int effectiveBonus = pooledPerkPts * (isTagged[sk] ? 2 : 1);
+                int totalPoints = basePoints + effectiveBonus;
+                int after = Math.Clamp(SkillMath.ComputeSkillPercent(totalPoints), GameConstants.MinSkillValue, GameConstants.MaxSkillValue);
+                if (after < GameConstants.MaxSkillValue && totalPoints > 0)
+                    skillPerkRemainderPoints[sk] = Math.Max(0, totalPoints - SkillMath.ComputeSkillPoints(after));
                 int gain = after - before;
                 val = after;
                 minVal = Math.Min(GameConstants.MaxSkillValue, minVal + gain);
             }
 
-            // Replay any manual SP spent after taking skill-point perks / hintbook on this skill
-            val = ReplayManualSteps(val, steps, afterPerks: true, maxCap);
+            // Replay any manual SP spent after taking skill-point perks / hintbook on this skill, carrying forward unspent banked SP
+            var (valAfterPostPerk, unspentFinal) = ReplayManualSteps(val, unspentBeforePerks, steps, afterPerks: true, maxCap);
+            val = valAfterPostPerk;
+            skillManualRemainderSp[sk] = unspentFinal;
             preFlatSkills[sk] = Math.Min(val, GameConstants.MaxSkillValue);
 
             int flatQuestBonus = radioQuestSkillBonus[sk] + questSkillBonus[sk] + purchasedSkillBonus[sk];
@@ -982,6 +992,8 @@ public static class BuildCalculator
             PreFlatSkills = preFlatSkills,
             EffectiveSkills = effectiveSkills,
             SkillMinValues = minSkills,
+            SkillManualRemainderSp = skillManualRemainderSp,
+            SkillPerkRemainderPoints = skillPerkRemainderPoints,
             IsSkillTagged = isTagged,
             PerkInterval = perkInterval,
             MaxBooksPerSkill = hasBookworm ? GameConstants.BookwormBooksPerSkill : GameConstants.DefaultBooksPerSkill,

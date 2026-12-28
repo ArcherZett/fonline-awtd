@@ -106,13 +106,13 @@
     "C:\\Users\\Archer\\.nuget\\packages\\": {}
   },
   "project": {
-    "version": "2.5.0",
+    "version": "2.6.0",
     "restore": {
-      "projectUniqueName": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
+      "projectUniqueName": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
       "projectName": "FOCalcNext",
-      "projectPath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
+      "projectPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.App\\FOCalcNext.App.csproj",
       "packagesPath": "C:\\Users\\Archer\\.nuget\\packages\\",
-      "outputPath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.App\\obj\\",
+      "outputPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.App\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\Archer\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -127,8 +127,8 @@
         "net8.0-windows7.0": {
           "targetAlias": "net8.0-windows",
           "projectReferences": {
-            "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {
-              "projectPath": "F:\\Workspace\\FOL\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj"
+            "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj": {
+              "projectPath": "F:\\Workspace\\Github\\fonlinecalc-awtd\\FOCalcNext\\src\\FOCalcNext.Core\\FOCalcNext.Core.csproj"
             }
           }
         }

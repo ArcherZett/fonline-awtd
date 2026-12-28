@@ -20,6 +20,7 @@ public sealed class RadioQuestSelectForm : Form
     private readonly BuildSession _session;
     private readonly AppTheme _theme;
     private readonly Action _onChanged;
+    private readonly Action<string>? _onMicroLog;
 
     private readonly TabControl _tabs = new();
     private readonly TabPage _tabPurchased = new("Покупные радиоквесты");
@@ -73,11 +74,17 @@ public sealed class RadioQuestSelectForm : Form
     private readonly int _initialRadioLockpickSteps;
     private readonly int _initialRadioOutdoorsmanSteps;
 
-    public RadioQuestSelectForm(BuildSession session, AppTheme theme, Action onChanged, int targetFormHeight = 640)
+    public RadioQuestSelectForm(
+        BuildSession session,
+        AppTheme theme,
+        Action onChanged,
+        int targetFormHeight = 640,
+        Action<string>? onMicroLog = null)
     {
         _session = session;
         _theme = theme;
         _onChanged = onChanged;
+        _onMicroLog = onMicroLog;
         _initialPurchasedRepairSteps = session.Player.PurchasedRepairSteps;
         _initialPurchasedLockpickSteps = session.Player.PurchasedLockpickSteps;
         _initialRadioRepairSteps = session.Player.RadioRepairSteps;
@@ -676,18 +683,27 @@ public sealed class RadioQuestSelectForm : Form
             return;
         }
 
+        var appliedNames = new List<string>();
         bool changed = false;
         var errors = new List<string>();
         foreach (var pb in pending)
         {
             if (BuildOperations.ApplyPurchasedBonus(_session.Player, pb.Id, out var err))
+            {
                 changed = true;
+                appliedNames.Add(pb.Name);
+            }
             else if (!string.IsNullOrEmpty(err))
                 errors.Add(err);
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(appliedNames.Count == 1
+                ? "Применён покупной бонус"
+                : $"Применено покупных бонусов: {appliedNames.Count}");
             _onChanged();
+        }
 
         if (errors.Count > 0)
             MessageBox.Show(this, string.Join("\n", errors), "Покупные радиоквесты", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -709,6 +725,7 @@ public sealed class RadioQuestSelectForm : Form
 
     private void BtnPurchasedRemove_Click(object? sender, EventArgs e)
     {
+        var removedNames = new List<string>();
         bool changed = false;
         var errors = new List<string>();
         foreach (var pb in GetSelectedPurchasedBonuses())
@@ -716,13 +733,21 @@ public sealed class RadioQuestSelectForm : Form
             if (!_session.Player.PurchasedBonusIds.Contains(pb.Id))
                 continue;
             if (BuildOperations.RemovePurchasedBonus(_session.Player, pb.Id, out var err))
+            {
                 changed = true;
+                removedNames.Add(pb.Name);
+            }
             else if (!string.IsNullOrEmpty(err))
                 errors.Add(err);
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(removedNames.Count == 1
+                ? "Снят покупной бонус"
+                : $"Снято покупных бонусов: {removedNames.Count}");
             _onChanged();
+        }
 
         if (errors.Count > 0)
             MessageBox.Show(this, string.Join("\n", errors), "Невозможно снять бонус", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1054,18 +1079,27 @@ public sealed class RadioQuestSelectForm : Form
             return;
         }
 
+        var appliedNames = new List<string>();
         bool changed = false;
         var errors = new List<string>();
         foreach (var rq in pending)
         {
             if (BuildOperations.ApplyRadioQuest(_session.Player, rq.Id, out var err))
+            {
                 changed = true;
+                appliedNames.Add(rq.Name);
+            }
             else if (!string.IsNullOrEmpty(err))
                 errors.Add(err);
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(appliedNames.Count == 1
+                ? $"Применён РК: {appliedNames[0]}"
+                : $"Применено РК: {appliedNames.Count}");
             _onChanged();
+        }
 
         if (errors.Count > 0)
             MessageBox.Show(this, string.Join("\n", errors), "Радиоквесты", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1083,6 +1117,7 @@ public sealed class RadioQuestSelectForm : Form
 
     private void BtnRemove_Click(object? sender, EventArgs e)
     {
+        var removedNames = new List<string>();
         bool changed = false;
         var errors = new List<string>();
         foreach (var rq in GetSelectedQuests())
@@ -1090,13 +1125,21 @@ public sealed class RadioQuestSelectForm : Form
             if (!_session.Player.AppliedRadioQuestIds.Contains(rq.Id))
                 continue;
             if (BuildOperations.RemoveRadioQuest(_session.Player, rq.Id, out var err))
+            {
                 changed = true;
+                removedNames.Add(rq.Name);
+            }
             else if (!string.IsNullOrEmpty(err))
                 errors.Add(err);
         }
 
         if (changed)
+        {
+            _onMicroLog?.Invoke(removedNames.Count == 1
+                ? $"Снят РК: {removedNames[0]}"
+                : $"Снято РК: {removedNames.Count}");
             _onChanged();
+        }
 
         if (errors.Count > 0)
             MessageBox.Show(this, string.Join("\n", errors), "Невозможно снять бонус", MessageBoxButtons.OK, MessageBoxIcon.Warning);

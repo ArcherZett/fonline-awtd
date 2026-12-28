@@ -43,7 +43,8 @@ public sealed record PerkDefinition(
     bool IsHereAndNow = false,
     bool IsExtraTag = false,
     bool IsBookworm = false,
-    bool IsNotWorking = false);
+    bool IsNotWorking = false,
+    string? WarningNote = null);
 
 public sealed record ChipDefinition(
     ChipId Id,
@@ -94,7 +95,8 @@ public sealed record QuestDefinition(
     string[]? BoldDisplayOnlyRequirements = null,
     SkillBonusEntry[]? SkillBonuses = null,
     string? BoldHint = null,
-    int AllSkillsSkillPointBonus = 0);
+    int AllSkillsSkillPointBonus = 0,
+    bool LevelRangeDisplayOnly = false);
 
 public enum RadioQuestCategory
 {

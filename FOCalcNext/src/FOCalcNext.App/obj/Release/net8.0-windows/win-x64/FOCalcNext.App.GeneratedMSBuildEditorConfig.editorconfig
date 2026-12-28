@@ -18,6 +18,6 @@ build_property.PlatformNeutralAssembly =
 build_property.EnforceExtendedAnalyzerRules = 
 build_property._SupportedPlatformList = Linux,macOS,Windows
 build_property.RootNamespace = FOCalcNext.App
-build_property.ProjectDir = F:\Workspace\FOL\FOCalcNext\src\FOCalcNext.App\
+build_property.ProjectDir = F:\Workspace\Github\fonlinecalc-awtd\FOCalcNext\src\FOCalcNext.App\
 build_property.EnableComHosting = 
 build_property.EnableGeneratedComInterfaceComImportInterop = 

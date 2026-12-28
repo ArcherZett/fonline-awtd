@@ -491,11 +491,13 @@ public static class BuildOperations
             return false;
 
         var (newValue, cost) = SkillMath.ComputeManualRaise(pricingCurrent, isTagged, maxCap);
-        if (newValue <= pricingCurrent || state.FreeSkillPoints < cost)
+        int bankedSp = idx < computed.SkillManualRemainderSp.Length ? computed.SkillManualRemainderSp[idx] : 0;
+        int charge = Math.Max(0, cost - bankedSp);
+        if (newValue <= pricingCurrent || state.FreeSkillPoints < charge)
             return false;
 
-        state.ManualSkillSteps[idx].Add(new SkillManualStep(pricingCurrent, newValue, cost, isTagged, hasPerkSkillBonus));
-        state.FreeSkillPoints -= cost;
+        state.ManualSkillSteps[idx].Add(new SkillManualStep(pricingCurrent, newValue, charge, isTagged, hasPerkSkillBonus));
+        state.FreeSkillPoints -= charge;
         return true;
     }
 
@@ -702,8 +704,15 @@ public static class BuildOperations
 
         if (def.MinLevel > 0 && def.MaxLevel > 0)
         {
-            bool met = state.Level >= def.MinLevel && state.Level <= def.MaxLevel;
-            reqs.Add(new QuestRequirementStatus($"от {def.MinLevel} до {def.MaxLevel} уровень персонажа", true, met));
+            if (def.LevelRangeDisplayOnly)
+            {
+                reqs.Add(new QuestRequirementStatus($"от {def.MinLevel} до {def.MaxLevel} уровень персонажа", false, true));
+            }
+            else
+            {
+                bool met = state.Level >= def.MinLevel && state.Level <= def.MaxLevel;
+                reqs.Add(new QuestRequirementStatus($"от {def.MinLevel} до {def.MaxLevel} уровень персонажа", true, met));
+            }
         }
         else if (def.MinLevel > 0)
         {
@@ -1383,28 +1392,20 @@ public static class BuildOperations
     }
 
     /// <summary>
-    /// Builds a real diff log comparing previousState and currentState across skills, perks,
-    /// books, chips, quests, and HP/SP — not limited to manual isChanged flags.
+    /// Builds compact diff event lines comparing previousState and currentState.
+    /// Book reading bonuses are grouped into a single line; purchased bonuses and implants remain separate.
     /// </summary>
-    public static string BuildLevelDiffLog(CharacterBuildState? previousState, CharacterBuildState currentState)
+    public static IReadOnlyList<string> BuildLevelDiffEvents(CharacterBuildState? previousState, CharacterBuildState currentState)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Уровень: {currentState.Level}");
-
+        var events = new List<string>();
         var curCalc = BuildCalculator.Calculate(currentState);
         var prevCalc = previousState != null ? BuildCalculator.Calculate(previousState) : null;
 
-        if (prevCalc != null)
+        if (prevCalc != null && previousState != null)
         {
-            for (int sk = 0; sk < GameConstants.SkillCount; sk++)
-            {
-                int oldVal = prevCalc.EffectiveSkills[sk];
-                int newVal = curCalc.EffectiveSkills[sk];
-                if (oldVal != newVal)
-                    sb.AppendLine($"{GameCatalog.Skills[sk].Name}: {oldVal}% -> {newVal}%");
-            }
+            int booksDiff = currentState.TotalBooksRead - previousState.TotalBooksRead;
 
-            if (currentState.SelectedPerks.Count > previousState!.SelectedPerks.Count)
+            if (currentState.SelectedPerks.Count > previousState.SelectedPerks.Count)
             {
                 for (int p = previousState.SelectedPerks.Count; p < currentState.SelectedPerks.Count; p++)
                 {
@@ -1413,24 +1414,40 @@ public static class BuildOperations
                     string extra = entry.ChosenTagSkill.HasValue
                         ? $" ({GameCatalog.GetSkill(entry.ChosenTagSkill.Value).Name})"
                         : "";
-                    sb.AppendLine($"< Взят перк > {perk.Name}{extra}");
+                    events.Add($"< Взят перк > {perk.Name}{extra}");
                 }
             }
 
-            int booksDiff = currentState.TotalBooksRead - previousState.TotalBooksRead;
             if (booksDiff > 0)
-                sb.AppendLine($"Прочитано книг: +{booksDiff}");
+                events.Add("Повышение навыков от чтения книг");
+
+            for (int sk = 0; sk < GameConstants.SkillCount; sk++)
+            {
+                int oldVal = prevCalc.EffectiveSkills[sk];
+                int newVal = curCalc.EffectiveSkills[sk];
+                int bookDelta = 0;
+                if (sk < currentState.BookBonusBySkill.Length && sk < previousState.BookBonusBySkill.Length)
+                    bookDelta = currentState.BookBonusBySkill[sk] - previousState.BookBonusBySkill[sk];
+
+                int nonBookDelta = (newVal - oldVal) - bookDelta;
+                if (nonBookDelta != 0)
+                {
+                    int displayFrom = bookDelta > 0 ? oldVal + bookDelta : oldVal;
+                    if (displayFrom != newVal)
+                        events.Add($"{GameCatalog.Skills[sk].Name}: {displayFrom}% -> {newVal}%");
+                }
+            }
 
             foreach (var chipId in currentState.AppliedChipIds)
             {
                 if (!previousState.AppliedChipIds.Contains(chipId))
-                    sb.AppendLine($"Имплант: {GameCatalog.GetChip(chipId).Name}");
+                    events.Add($"Имплант: {GameCatalog.GetChip(chipId).Name}");
             }
 
             foreach (var questId in currentState.AppliedQuestIds)
             {
                 if (!previousState.AppliedQuestIds.Contains(questId))
-                    sb.AppendLine($"Задание: {GameCatalog.GetQuest(questId).Name}");
+                    events.Add($"Задание: {GameCatalog.GetQuest(questId).Name}");
             }
 
             foreach (var rqId in currentState.AppliedRadioQuestIds)
@@ -1438,7 +1455,7 @@ public static class BuildOperations
                 if (!previousState.AppliedRadioQuestIds.Contains(rqId)
                     && GameCatalog.TryGetRadioQuest(rqId, out var rq) && rq != null)
                 {
-                    sb.AppendLine($"Радиоквест: {rq.Name}");
+                    events.Add($"Радиоквест: {rq.Name}");
                 }
             }
 
@@ -1449,31 +1466,50 @@ public static class BuildOperations
                     if ((previousState.PurchasedBonusIds == null || !previousState.PurchasedBonusIds.Contains(pbId))
                         && GameCatalog.TryGetPurchasedBonus(pbId, out var pb) && pb != null)
                     {
-                        sb.AppendLine($"Покупной бонус: {pb.Name}");
+                        events.Add($"Покупной бонус: {pb.Name}");
                     }
                 }
             }
 
             if (currentState.RadioRepairSteps != previousState.RadioRepairSteps)
-                sb.AppendLine($"РК Ремонт: {previousState.RadioRepairSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioRepairSteps * GameConstants.RadioRepeatableSkillStep}");
+                events.Add($"РК Ремонт: {previousState.RadioRepairSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioRepairSteps * GameConstants.RadioRepeatableSkillStep}");
 
             if (currentState.RadioLockpickSteps != previousState.RadioLockpickSteps)
-                sb.AppendLine($"РК Взлом: {previousState.RadioLockpickSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioLockpickSteps * GameConstants.RadioRepeatableSkillStep}");
+                events.Add($"РК Взлом: {previousState.RadioLockpickSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioLockpickSteps * GameConstants.RadioRepeatableSkillStep}");
 
             if (currentState.RadioOutdoorsmanSteps != previousState.RadioOutdoorsmanSteps)
-                sb.AppendLine($"РК Скиталец: {previousState.RadioOutdoorsmanSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioOutdoorsmanSteps * GameConstants.RadioRepeatableSkillStep}");
+                events.Add($"РК Скиталец: {previousState.RadioOutdoorsmanSteps * GameConstants.RadioRepeatableSkillStep} -> {currentState.RadioOutdoorsmanSteps * GameConstants.RadioRepeatableSkillStep}");
 
             if (currentState.PurchasedRepairSteps != previousState.PurchasedRepairSteps)
-                sb.AppendLine($"Покупка Ремонт: {previousState.PurchasedRepairSteps * 50} -> {currentState.PurchasedRepairSteps * 50}");
+                events.Add($"Покупка Ремонт: {previousState.PurchasedRepairSteps * 50} -> {currentState.PurchasedRepairSteps * 50}");
 
             if (currentState.PurchasedLockpickSteps != previousState.PurchasedLockpickSteps)
-                sb.AppendLine($"Покупка Взлом: {previousState.PurchasedLockpickSteps * 50} -> {currentState.PurchasedLockpickSteps * 50}");
+                events.Add($"Покупка Взлом: {previousState.PurchasedLockpickSteps * 50} -> {currentState.PurchasedLockpickSteps * 50}");
 
             if (currentState.HolodiskSteps != previousState.HolodiskSteps)
-                sb.AppendLine($"Голодиск (+6 SP): {previousState.HolodiskSteps} -> {currentState.HolodiskSteps}");
+                events.Add($"Голодиск (+6 SP): {previousState.HolodiskSteps} -> {currentState.HolodiskSteps}");
         }
 
-        sb.AppendLine("-------------------");
+        return events;
+    }
+
+    /// <summary>
+    /// Builds a compact single-line or multi-event diff log entry without dashed separators.
+    /// Empty levels return an empty string so BuildSession can compress them into ranges.
+    /// </summary>
+    public static string BuildLevelDiffLog(CharacterBuildState? previousState, CharacterBuildState currentState)
+    {
+        var events = BuildLevelDiffEvents(previousState, currentState);
+        if (events.Count == 0)
+            return string.Empty;
+
+        if (events.Count == 1)
+            return $"Уровень: {currentState.Level}: {events[0]}\n";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Уровень: {currentState.Level}:");
+        for (int i = 0; i < events.Count; i++)
+            sb.AppendLine($"  {events[i]}");
         return sb.ToString();
     }
 }
